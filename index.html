@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0d1118" />
   <meta name="color-scheme" content="dark" />
-  <meta name="description" content="苗栗燈會基地台部署監控：地圖、站台進度、扇形涵蓋、Excel 匯入匯出與 OneDrive 同步。" />
+  <meta name="description" content="苗栗燈會基地台部署監控：地圖、站台進度、扇形涵蓋、現場照片上傳與即時資料庫同步。" />
   <title>苗栗燈會｜基地台部署監控</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1118'/%3E%3Ccircle cx='32' cy='20' r='6' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M22 48a10 10 0 0 1 20 0M17 54a15 15 0 0 1 30 0M32 26v10' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
@@ -38,10 +38,13 @@
 
       <div class="header-actions">
         <button class="btn btn-quiet" id="refreshBtn" type="button" title="重新載入頁面" aria-label="重新載入頁面">↻</button>
+        <button class="btn btn-quiet auth-btn" id="authBtn" type="button" title="登入共用帳號">
+          <span aria-hidden="true">👤</span><span class="hide-sm" id="authBtnText">登入</span>
+        </button>
         <button class="btn btn-primary" id="addSiteBtn" type="button">＋ <span class="hide-sm">新增站台</span></button>
         <button class="btn btn-sync" id="openSyncBtn" type="button">
           <span class="sync-arrow" aria-hidden="true">⇅</span>
-          <span class="hide-sm">Excel 同步</span>
+          <span class="hide-sm">同步</span>
           <span class="dirty-dot" id="dirtyDot" hidden aria-label="有未同步變更"></span>
         </button>
       </div>
@@ -144,37 +147,44 @@
             </div>
           </section>
 
-          <section class="tab-panel" id="panel-sync" role="tabpanel" aria-label="Excel 同步" hidden>
+          <section class="tab-panel" id="panel-sync" role="tabpanel" aria-label="資料同步" hidden>
             <div class="sync-hero" id="syncHero">
               <div class="sync-orb" id="syncOrb">✓</div>
               <div>
-                <h2 id="syncTitle">資料已同步</h2>
-                <p id="syncSub">正在讀取資料…</p>
+                <h2 id="syncTitle">連線中…</h2>
+                <p id="syncSub">正在讀取資料庫…</p>
               </div>
+            </div>
+
+            <div class="account-card" id="accountCard">
+              <div class="account-main">
+                <span class="account-avatar" id="accountAvatar" aria-hidden="true">👤</span>
+                <div class="account-text">
+                  <b id="accountName">未登入</b>
+                  <small id="accountHint">登入後才能編輯資料與上傳照片</small>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-primary" id="accountBtn" type="button">登入</button>
             </div>
 
             <div class="sync-meta" id="syncMeta"></div>
 
             <div class="sync-actions">
-              <button class="btn btn-primary btn-block" id="downloadXlsx" type="button">下載更新後的 Excel</button>
+              <button class="btn btn-primary btn-block" id="downloadXlsx" type="button">匯出 Excel 備份</button>
+              <button class="btn btn-ghost btn-block" id="importXlsx" type="button">從 Excel 匯入資料庫</button>
               <button class="btn btn-block" id="saveXlsx" type="button" hidden>直接覆寫 Excel（桌機）</button>
-              <button class="btn btn-ghost btn-block" id="importXlsx" type="button">匯入 Excel 檔案</button>
-              <button class="btn btn-quiet btn-block" id="reloadRemote" type="button">重新載入遠端資料</button>
+              <button class="btn btn-quiet btn-block" id="reloadRemote" type="button">重新整理資料庫資料</button>
               <input type="file" id="excelInput" accept=".xlsx,.xls" hidden />
             </div>
 
-            <div class="guide-card">
-              <h3>同步到 OneDrive</h3>
+            <div class="guide-card" id="guideCard">
+              <h3>編輯與同步</h3>
               <ol>
-                <li><b>桌機（Chrome / Edge）</b>：按「直接覆寫 Excel」，選擇 OneDrive 資料夾裡的 <code>site.xlsx</code>，OneDrive 會自動上傳。</li>
-                <li><b>手機</b>：按「下載更新後的 Excel」，再用 OneDrive App 上傳並取代原檔 <code>site.xlsx</code>。</li>
-                <li>若要讓 GitHub Pages 的公開網站也更新，請把同一個檔案上傳到 GitHub repo 根目錄的 <code>site.xlsx</code>；部署完成後重新整理網頁，會直接讀取最新 Excel。</li>
+                <li>使用右上角或下方的<b>共用帳號登入</b>，即可新增、編輯站台與上傳現場照片。</li>
+                <li>儲存後資料會直接寫入雲端資料庫，其他裝置重新整理或即時更新即可看到。</li>
+                <li>照片會自動壓縮（長邊 1600px）後上傳，單張上限 20MB。</li>
+                <li>Excel 只用於備份或一次性匯入；不再需要手動上傳 OneDrive 才能同步。</li>
               </ol>
-            </div>
-
-            <div class="note-card">
-              <b>為什麼不能自動寫入 OneDrive？</b><br />
-              這是一個靜態網站，瀏覽器沒有你的 Microsoft 帳號權限，無法直接修改雲端檔案。上述方式不需後端，也不會把帳號密碼放在網頁裡；若需要多人即時共用，建議再串接 Microsoft Graph 或 Power Automate。
             </div>
 
             <div class="source-line" id="sourceLine"></div>
@@ -225,10 +235,21 @@
               <label class="field"><span>負責人</span><input id="fOwner" name="owner" type="text" list="ownerOptions" placeholder="姓名" /></label>
               <label class="field"><span>緯度 lat <b>*</b></span><input id="fLat" name="lat" type="number" step="any" required placeholder="24.605" /></label>
               <label class="field"><span>經度 lng <b>*</b></span><input id="fLng" name="lng" type="number" step="any" required placeholder="120.823" /></label>
-              <label class="field field-wide">
-                <span>現場圖片 URL（選填）</span>
-                <input id="fPhoto" name="photo" type="text" placeholder="https://… 或 images/photo.jpg" />
-              </label>
+              <div class="field field-wide">
+                <span>現場圖片</span>
+                <div class="photo-editor" id="photoEditor"></div>
+                <div class="photo-upload-row">
+                  <label class="upload-btn" for="fPhotoFile">
+                    <span aria-hidden="true">＋</span> 上傳照片
+                    <input type="file" id="fPhotoFile" accept="image/*" multiple hidden />
+                  </label>
+                  <small id="photoHint">自動壓縮長邊至 1600px，單張上限 20MB</small>
+                </div>
+                <details class="photo-url-details">
+                  <summary>外部圖片網址（選填，舊資料沿用）</summary>
+                  <input id="fPhoto" name="photo" type="text" placeholder="https://… 或 images/photo.jpg" />
+                </details>
+              </div>
             </div>
             <button class="inline-action" id="useMapCenter" type="button">⌖ 使用目前地圖中心座標</button>
           </section>
@@ -244,7 +265,7 @@
           <section class="form-section">
             <div class="form-section-head">
               <h3>組態與設備</h3>
-              <span>對應 Excel 的欄位</span>
+              <span>儲存後同步至資料庫</span>
             </div>
             <div class="form-grid">
               <label class="field"><span>4G 組態</span><input id="fConfig4G" type="text" placeholder="config_4G" /></label>
@@ -262,7 +283,7 @@
           <section class="form-section">
             <div class="form-section-head">
               <h3>RU 設備清單</h3>
-              <span>另存至 Excel 第 3 個工作表</span>
+              <span>儲存後同步至資料庫</span>
             </div>
             <div class="inventory-editor">
               <div class="inventory-head"><span>項目</span><span>序號</span><span>數量</span><span></span></div>
@@ -282,6 +303,41 @@
     </div>
   </div>
 
+  <div class="modal" id="loginModal" hidden>
+    <div class="modal-backdrop" data-close-login></div>
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <header class="modal-head">
+        <div>
+          <p class="eyebrow">SIGN IN</p>
+          <h2 id="loginTitle">登入共用帳號</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-login aria-label="關閉登入視窗">✕</button>
+      </header>
+      <form id="loginForm">
+        <div class="modal-body">
+          <div class="login-hint">登入後才能新增、編輯站台與上傳現場照片；未登入仍可瀏覽全部資料。</div>
+          <div class="form-error" id="loginError" hidden></div>
+          <label class="field"><span>電子郵件</span>
+            <input id="loginEmail" type="email" autocomplete="username" inputmode="email" required placeholder="ops@example.com" />
+          </label>
+          <label class="field"><span>密碼</span>
+            <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          </label>
+        </div>
+        <footer class="modal-foot">
+          <span class="foot-spacer"></span>
+          <button class="btn btn-ghost" type="button" data-close-login>取消</button>
+          <button class="btn btn-primary" id="loginSubmit" type="submit">登入</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="關閉圖片">✕</button>
+    <img id="lightboxImg" alt="" />
+  </div>
+
   <datalist id="ranOptions">
     <option value="D-RAN"></option>
     <option value="C-RAN"></option>
@@ -296,6 +352,9 @@
   <script src="data.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/xlsx/xlsx.full.min.js"></script>
+  <script src="supabase-config.js"></script>
+  <script src="vendor/supabase/supabase.js"></script>
+  <script src="db.js"></script>
   <script src="site.js"></script>
 </body>
 </html>

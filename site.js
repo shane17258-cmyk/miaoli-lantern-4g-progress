@@ -8,8 +8,10 @@
   /* global L, XLSX */
 
   const BASE = window.__SITE_DATA__ || {};
+  const DB = window.OpsDB || { enabled: false };
   const STORAGE_KEY = 'miaoli-lantern-ops-v2';
   const XLSX_NAME = 'site.xlsx';
+  const MAX_PHOTOS = 8;
 
   const PALETTE = [
     '#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c',
@@ -59,9 +61,13 @@
     sites: [],
     sectors: [],
     inventory: [],
+    photos: [],
     generatedAt: BASE.generatedAt || '',
     base: BASE.generatedAt || '',
     source: 'data.js',
+    mode: DB.enabled ? 'db' : 'file',
+    dbError: '',
+    user: null,
     savedAt: null,
     dirty: false,
     lastExport: null,
@@ -72,6 +78,8 @@
     editing: null,
     tab: 'list',
     staleSaved: false,
+    saving: false,
+    pendingRefresh: false,
   };
 
   const categoryMaps = { owner: {}, ran: {}, style: {}, power: {}, status: {} };
@@ -83,6 +91,133 @@
   let toastTimer = null;
   let filtered = { sites: [], sectors: [] };
   let allowUnload = false;
+  let refreshTimer = null;
+
+  function isDb() {
+    return DB.enabled && state.mode === 'db';
+  }
+
+  function isAuthed() {
+    return !DB.enabled || Boolean(state.user);
+  }
+
+  /* ----------------------------- auth ----------------------------- */
+
+  function openLogin(message) {
+    if (!DB.enabled) {
+      toast('尚未設定資料庫，目前是唯讀模式。', 'error');
+      return;
+    }
+    const modal = $('loginModal');
+    if (!modal) return;
+    if ($('loginError')) $('loginError').hidden = true;
+    const hint = document.querySelector('.login-hint');
+    if (hint && message) hint.textContent = message;
+    modal.hidden = false;
+    setTimeout(() => {
+      const email = $('loginEmail');
+      if (email && !email.value) email.focus();
+      else if ($('loginPassword')) $('loginPassword').focus();
+    }, 60);
+  }
+
+  function closeLogin() {
+    const modal = $('loginModal');
+    if (modal) modal.hidden = true;
+    if ($('loginError')) $('loginError').hidden = true;
+  }
+
+  function renderAuth() {
+    const authed = Boolean(state.user);
+    const text = $('authBtnText');
+    if (text) text.textContent = authed ? '已登入' : '登入';
+    const btn = $('authBtn');
+    if (btn) {
+      btn.hidden = !DB.enabled;
+      btn.classList.toggle('is-authed', authed);
+      btn.title = authed ? (state.user.email || '已登入') : '登入共用帳號';
+    }
+
+    const card = $('accountCard');
+    if (card) card.hidden = !DB.enabled;
+    if ($('accountName')) {
+      $('accountName').textContent = authed ? (state.user.email || '已登入') : '未登入';
+    }
+    if ($('accountHint')) {
+      $('accountHint').textContent = authed ? '可編輯資料與上傳照片' : '登入後才能編輯資料與上傳照片';
+    }
+    if ($('accountBtn')) $('accountBtn').textContent = authed ? '登出' : '登入';
+    if ($('accountAvatar')) $('accountAvatar').textContent = authed ? '✓' : '👤';
+  }
+
+  async function submitLogin(event) {
+    if (event) event.preventDefault();
+    if (!DB.enabled) return;
+    const email = text(($('loginEmail') || {}).value);
+    const password = ($('loginPassword') || {}).value || '';
+    const errorBox = $('loginError');
+    const submit = $('loginSubmit');
+    if (!email || !password) {
+      if (errorBox) {
+        errorBox.textContent = '請輸入電子郵件與密碼。';
+        errorBox.hidden = false;
+      }
+      return;
+    }
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = '登入中…';
+    }
+    try {
+      await DB.signIn(email, password);
+      state.user = DB.currentUser();
+      closeLogin();
+      if ($('loginPassword')) $('loginPassword').value = '';
+      renderAuth();
+      await refreshFromDb(true);
+      toast('已登入，可以開始編輯。');
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      if (errorBox) {
+        errorBox.textContent = /invalid/i.test(message) ? '帳號或密碼錯誤。' : message;
+        errorBox.hidden = false;
+      }
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = '登入';
+      }
+    }
+  }
+
+  async function toggleAccount() {
+    if (!DB.enabled) {
+      toast('尚未設定資料庫，目前是唯讀模式。', 'error');
+      return;
+    }
+    if (!state.user) {
+      openLogin('登入後才能編輯資料與上傳照片。');
+      return;
+    }
+    const ok = window.confirm('確定要登出嗎？未儲存的表單內容會保留在畫面上。');
+    if (!ok) return;
+    await DB.signOut();
+    state.user = null;
+    renderAuth();
+    renderSync();
+    toast('已登出，目前為唯讀模式。');
+  }
+
+  function requireAuth() {
+    if (!DB.enabled) return true;
+    if (state.mode !== 'db') {
+      toast('資料庫離線，目前無法編輯。', 'error');
+      return false;
+    }
+    if (state.user) return true;
+    openLogin('請先登入才能編輯站台或上傳照片。');
+    return false;
+  }
 
   /* ----------------------------- helpers ----------------------------- */
 
@@ -272,6 +407,50 @@
     }
 
     restoreSaved();
+  }
+
+  async function loadDbData() {
+    if (!DB.enabled) return false;
+    const data = await DB.loadAll();
+    state.sites = data.sites;
+    state.sectors = data.sectors;
+    state.inventory = data.inventory;
+    state.photos = data.photos;
+    state.source = 'supabase';
+    state.generatedAt = data.updatedAt || new Date().toISOString();
+    state.remoteAt = Date.now();
+    state.dirty = false;
+    state.lastExport = null;
+    state.dbError = '';
+    return true;
+  }
+
+  async function refreshFromDb(silent) {
+    if (!DB.enabled) return;
+    try {
+      await loadDbData();
+      rebuildCategoryMaps();
+      rebuildFilterOptions();
+      renderAll();
+      if (!silent) toast('已重新整理資料庫資料。');
+    } catch (err) {
+      console.error(err);
+      state.dbError = err.message || String(err);
+      if (!silent) toast('重新整理失敗：' + state.dbError, 'error');
+      renderSync();
+    }
+  }
+
+  function scheduleRefresh() {
+    if (!DB.enabled) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (state.editing) {
+        state.pendingRefresh = true;
+        return;
+      }
+      refreshFromDb(true);
+    }, 500);
   }
 
   /* ----------------------------- colors / filters ----------------------------- */
@@ -583,12 +762,22 @@
     }
 
     if ($('statSync')) {
-      $('statSync').textContent = state.dirty ? '未匯出' : state.lastExport ? '已匯出' : '已載入';
-      $('statSync').className = state.dirty ? 'c-gold' : state.lastExport ? 'c-accent' : 'c-green';
+      if (DB.enabled) {
+        $('statSync').textContent = state.mode === 'db'
+          ? (state.user ? '即時' : '唯讀')
+          : '離線';
+        $('statSync').className = state.mode === 'db'
+          ? (state.user ? 'c-green' : 'c-gold')
+          : 'c-red';
+      } else {
+        $('statSync').textContent = state.dirty ? '未匯出' : state.lastExport ? '已匯出' : '已載入';
+        $('statSync').className = state.dirty ? 'c-gold' : state.lastExport ? 'c-accent' : 'c-green';
+      }
     }
 
-    if ($('dirtyDot')) $('dirtyDot').hidden = !state.dirty;
-    if ($('tabDot')) $('tabDot').hidden = !state.dirty;
+    const dirty = !DB.enabled && state.dirty;
+    if ($('dirtyDot')) $('dirtyDot').hidden = !dirty;
+    if ($('tabDot')) $('tabDot').hidden = !dirty;
   }
 
   /* ----------------------------- detail ----------------------------- */
@@ -614,6 +803,21 @@
       panel.setAttribute('aria-hidden', 'true');
     }
     renderList();
+  }
+
+  function openLightbox(url) {
+    const box = $('lightbox');
+    const img = $('lightboxImg');
+    if (!box || !img || !url) return;
+    img.src = url;
+    box.hidden = false;
+  }
+
+  function closeLightbox() {
+    const box = $('lightbox');
+    const img = $('lightboxImg');
+    if (box) box.hidden = true;
+    if (img) img.removeAttribute('src');
   }
 
   function renderDetail() {
@@ -664,14 +868,27 @@
     }
 
     const photoUrl = text(site.photoUrl);
+    const photos = state.photos
+      .filter((photo) => photo.siteName === site.name)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     let photoHtml = '';
-    if (photoUrl) {
+    if (photos.length) {
+      photoHtml = `<div class="detail-section">
+        <h4>現場照片 <span>${photos.length} 張</span></h4>
+        <div class="photo-grid">
+          ${photos.map((photo) => `<button class="photo-thumb" type="button" data-photo-url="${esc(photo.url)}" aria-label="放大照片">
+            <img src="${esc(photo.url)}" alt="${esc(site.name)} 現場照片" loading="lazy"
+              onerror="this.parentNode.classList.add('is-broken');this.remove();" />
+          </button>`).join('')}
+        </div>
+      </div>`;
+    } else if (photoUrl) {
       const usable = /^(https?:\/\/|data:image\/|images\/|\.{0,2}\/)/i.test(photoUrl);
       photoHtml = `<div class="detail-section">
         <h4>現場圖片</h4>
         ${usable
           ? `<div class="photo-box"><img src="${esc(photoUrl)}" alt="${esc(site.name)} 現場照片" loading="lazy" onerror="this.parentNode.innerHTML='<div class=&quot;photo-missing&quot;><b>圖片無法載入</b>${esc(photoUrl)}</div>'" /></div>`
-          : `<div class="photo-box"><div class="photo-missing"><b>此為本機路徑，網站無法讀取</b>${esc(photoUrl)}</div></div>`}
+          : `<div class="photo-box"><div class="photo-missing"><b>此為本機路徑，網站無法讀取</b>請編輯站台並重新上傳照片。${esc(photoUrl)}</div></div>`}
       </div>`;
     }
 
@@ -716,7 +933,7 @@
 
       <div class="detail-actions">
         <button class="btn btn-primary" id="detailEditBtn" type="button">編輯資料</button>
-        <button class="btn btn-ghost" id="detailSyncBtn" type="button">Excel 同步</button>
+        <button class="btn btn-ghost" id="detailSyncBtn" type="button">資料同步</button>
       </div>
     `;
   }
@@ -827,8 +1044,24 @@
     const sub = $('syncSub');
     if (!hero) return;
 
-    hero.classList.remove('is-dirty', 'is-exported');
-    if (state.dirty) {
+    hero.classList.remove('is-dirty', 'is-exported', 'is-locked');
+    if (DB.enabled) {
+      if (state.mode === 'db' && state.user) {
+        if (orb) orb.textContent = '✓';
+        if (title) title.textContent = '資料庫已連線';
+        if (sub) sub.textContent = '變更會立即寫入 Supabase，其他裝置也會自動更新。';
+      } else if (state.mode === 'db') {
+        hero.classList.add('is-dirty');
+        if (orb) orb.textContent = '🔒';
+        if (title) title.textContent = '唯讀模式';
+        if (sub) sub.textContent = '登入共用帳號後即可編輯資料與上傳照片。';
+      } else {
+        hero.classList.add('is-locked');
+        if (orb) orb.textContent = '!';
+        if (title) title.textContent = '資料庫連線失敗';
+        if (sub) sub.textContent = state.dbError || '目前顯示唯讀備援資料。';
+      }
+    } else if (state.dirty) {
       hero.classList.add('is-dirty');
       if (orb) orb.textContent = '!';
       if (title) title.textContent = '有尚未匯出的變更';
@@ -841,31 +1074,57 @@
     } else {
       if (orb) orb.textContent = '✓';
       if (title) title.textContent = '資料已載入';
-      if (sub) sub.textContent = '目前顯示 ' + (state.source === 'site.xlsx' ? 'site.xlsx 最新資料' : state.source === 'imported' ? '本次匯入的 Excel 資料' : 'data.js 備援資料') + '，尚無本機變更。';
+      if (sub) {
+        sub.textContent = '目前顯示 '
+          + (state.source === 'site.xlsx' ? 'site.xlsx 最新資料'
+            : state.source === 'imported' ? '本次匯入的 Excel 資料'
+              : 'data.js 備援資料')
+          + '，尚無本機變更。';
+      }
     }
+
+    renderAuth();
 
     const meta = $('syncMeta');
     if (meta) {
-      meta.innerHTML = `
-        <div class="meta-row"><span>站台 / 扇形</span><b>${state.sites.length} / ${state.sectors.length}</b></div>
-        <div class="meta-row"><span>設備清單</span><b>${state.inventory.length} 筆</b></div>
-        <div class="meta-row"><span>資料版本</span><b>${esc(fmtDateTime(state.generatedAt))}</b></div>
-        <div class="meta-row"><span>本機儲存</span><b>${esc(fmtDateTime(state.savedAt))}</b></div>
-        <div class="meta-row"><span>上次匯出</span><b>${esc(fmtDateTime(state.lastExport))}</b></div>
-        <div class="meta-row"><span>未匯出變更</span><b class="${state.dirty ? 'c-gold' : ''}">${state.dirty ? '有' : '無'}</b></div>
-      `;
+      const rows = [];
+      if (DB.enabled) {
+        rows.push(['資料庫', 'Supabase']);
+        rows.push(['站台 / 扇形', `${state.sites.length} / ${state.sectors.length}`]);
+        rows.push(['設備 / 照片', `${state.inventory.length} 筆 / ${state.photos.length} 張`]);
+        rows.push(['最後更新', fmtDateTime(state.generatedAt)]);
+        rows.push(['登入身分', state.user ? state.user.email : '未登入']);
+        if (state.dbError) rows.push(['連線訊息', state.dbError]);
+      } else {
+        rows.push(['站台 / 扇形', `${state.sites.length} / ${state.sectors.length}`]);
+        rows.push(['設備清單', `${state.inventory.length} 筆`]);
+        rows.push(['資料版本', fmtDateTime(state.generatedAt)]);
+        rows.push(['本機儲存', fmtDateTime(state.savedAt)]);
+        rows.push(['上次匯出', fmtDateTime(state.lastExport)]);
+        rows.push(['未匯出變更', state.dirty ? '有' : '無']);
+      }
+      meta.innerHTML = rows.map(([label, value], index) => {
+        const cls = label === '未匯出變更' && state.dirty ? ' class="c-gold"' : '';
+        return `<div class="meta-row"><span>${esc(label)}</span><b${cls}>${esc(value)}</b></div>`;
+      }).join('');
     }
 
-    if ($('saveXlsx')) $('saveXlsx').hidden = !('showSaveFilePicker' in window);
+    if ($('saveXlsx')) $('saveXlsx').hidden = DB.enabled || !('showSaveFilePicker' in window);
 
     const source = $('sourceLine');
     if (source) {
-      const isXlsx = state.source === 'site.xlsx';
-      const isImported = state.source === 'imported';
-      const sourceName = isImported ? '匯入的 Excel' : isXlsx ? 'site.xlsx' : 'data.js';
-      source.innerHTML = `資料來源：<code>${sourceName}</code>
-        ${isXlsx ? '（每次開啟頁面自動讀取 repo 根目錄的最新檔案）' : isImported ? '（本次瀏覽器匯入的檔案）' : '（site.xlsx 無法載入時的離線備援）'}<br>
-        版本：${esc(fmtDateTime(state.generatedAt))}｜本機編輯暫存於瀏覽器 localStorage；匯出 Excel 後請上傳 OneDrive 或 GitHub repo 根目錄的 <code>site.xlsx</code>。`;
+      if (DB.enabled) {
+        source.innerHTML = `資料來源：<code>Supabase</code>（PostgreSQL + Storage）<br>
+          照片存放於 <code>${esc(DB.bucket || 'site-photos')}</code> bucket，透過公開網址顯示；編輯與上傳需要登入共用帳號。<br>
+          Excel 僅作為備份或一次性匯入，資料庫才是網站的主要來源。`;
+      } else {
+        const isXlsx = state.source === 'site.xlsx';
+        const isImported = state.source === 'imported';
+        const sourceName = isImported ? '匯入的 Excel' : isXlsx ? 'site.xlsx' : 'data.js';
+        source.innerHTML = `資料來源：<code>${sourceName}</code>
+          ${isXlsx ? '（每次開啟頁面自動讀取 repo 根目錄的最新檔案）' : isImported ? '（本次瀏覽器匯入的檔案）' : '（site.xlsx 無法載入時的離線備援）'}<br>
+          目前尚未設定資料庫（<code>supabase-config.js</code>），因此維持唯讀 Excel 模式；完成設定後即可在網頁直接編輯與上傳照片。`;
+      }
     }
   }
 
@@ -927,7 +1186,39 @@
     </div>`).join('');
   }
 
+  function renderPhotoEditor() {
+    const box = $('photoEditor');
+    if (!box || !state.editing) return;
+    const existing = state.editing.photos || [];
+    const pending = state.editing.newPhotos || [];
+    if (!DB.enabled) {
+      box.innerHTML = '<div class="photo-empty">尚未設定資料庫，目前只能顯示外部圖片網址。</div>';
+    } else if (!existing.length && !pending.length) {
+      box.innerHTML = '<div class="photo-empty">尚未上傳照片，可一次選擇多張。</div>';
+    } else {
+      box.innerHTML = existing.map((photo) => `<div class="photo-item">
+        <img src="${esc(photo.url)}" alt="現場照片" loading="lazy" />
+        <button class="photo-del" type="button" data-kind="existing" data-id="${esc(photo.id)}" aria-label="移除照片">✕</button>
+      </div>`).join('') + pending.map((item, index) => `<div class="photo-item is-pending">
+        <img src="${esc(item.preview)}" alt="待上傳照片" />
+        <span class="photo-badge">待上傳</span>
+        <button class="photo-del" type="button" data-kind="new" data-index="${index}" aria-label="取消上傳">✕</button>
+      </div>`).join('');
+    }
+
+    const fileInput = $('fPhotoFile');
+    if (fileInput) fileInput.disabled = !DB.enabled;
+    const upload = document.querySelector('.upload-btn');
+    if (upload) upload.classList.toggle('is-disabled', !DB.enabled);
+    if ($('photoHint')) {
+      $('photoHint').textContent = DB.enabled
+        ? `自動壓縮長邊至 1600px，單張上限 20MB，最多 ${MAX_PHOTOS} 張`
+        : '需設定資料庫後才能上傳照片';
+    }
+  }
+
   function openEdit(siteId) {
+    if (!requireAuth()) return;
     const site = siteId ? state.sites.find((item) => item.id === siteId) : null;
     state.editing = {
       id: site ? site.id : null,
@@ -935,6 +1226,11 @@
       inventory: site
         ? deepClone(state.inventory.filter((row) => row.siteName === site.name))
         : [],
+      photos: site
+        ? deepClone(state.photos.filter((photo) => photo.siteName === site.name))
+        : [],
+      removePhotos: [],
+      newPhotos: [],
     };
 
     if ($('editTitle')) $('editTitle').textContent = site ? '編輯站台' : '新增站台';
@@ -975,6 +1271,7 @@
 
     renderProgressEditor(values.progress || {}, values.notes || {});
     renderInventoryEditor();
+    renderPhotoEditor();
 
     const modal = $('editModal');
     if (modal) modal.hidden = false;
@@ -987,7 +1284,16 @@
   function closeEdit() {
     const modal = $('editModal');
     if (modal) modal.hidden = true;
+    if (state.editing) {
+      (state.editing.newPhotos || []).forEach((item) => {
+        if (item.preview) URL.revokeObjectURL(item.preview);
+      });
+    }
     state.editing = null;
+    if (state.pendingRefresh) {
+      state.pendingRefresh = false;
+      refreshFromDb(true);
+    }
   }
 
   function collectForm() {
@@ -1027,8 +1333,11 @@
     box.hidden = false;
   }
 
-  function saveSite() {
+  async function saveSite() {
     if (!state.editing) return;
+    if (DB.enabled && !isDb()) {
+      return showFormError('資料庫目前離線，暫時無法儲存；請重新整理後再試。');
+    }
     const data = collectForm();
 
     if (!data.name) return showFormError('請輸入站台名稱（例如：點24）。');
@@ -1052,6 +1361,55 @@
         qty: text(row.qty) || '1',
       }))
       .filter((row) => row.item);
+
+    if (isDb()) {
+      if (!requireAuth()) return;
+      if (state.saving) return;
+      state.saving = true;
+      const saveBtn = $('saveSiteBtn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '儲存中…';
+      }
+      const photoCount = (state.editing.newPhotos || []).length;
+      try {
+        const site = state.editing.id
+          ? state.sites.find((item) => item.id === state.editing.id)
+          : null;
+        const result = await DB.saveSite({
+          id: state.editing.id,
+          originalName: state.editing.originalName,
+          fields: data,
+          inventory: cleanedInventory,
+          removePhotos: state.editing.removePhotos || [],
+          newPhotos: (state.editing.newPhotos || []).map((item) => item.file),
+          sortOrder: site ? state.sites.indexOf(site) : state.sites.length,
+        });
+        closeEdit();
+        await loadDbData();
+        rebuildCategoryMaps();
+        rebuildFilterOptions();
+        renderAll();
+        openDetail(result.id);
+        if (result.warnings && result.warnings.length) {
+          toast('站台已儲存，但部分照片失敗：' + result.warnings[0], 'error');
+        } else {
+          toast('已儲存「' + data.name + '」'
+            + (photoCount ? '，上傳 ' + photoCount + ' 張照片。' : '。'));
+        }
+      } catch (err) {
+        console.error(err);
+        showFormError(err.message || String(err));
+        toast('儲存失敗：' + (err.message || err), 'error');
+      } finally {
+        state.saving = false;
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '儲存';
+        }
+      }
+      return;
+    }
 
     let savedId = state.editing.id;
     if (savedId) {
@@ -1082,10 +1440,31 @@
     toast('已儲存「' + data.name + '」，記得匯出 Excel。');
   }
 
-  function deleteSite() {
+  async function deleteSite() {
     if (!state.editing || !state.editing.id) return;
     const site = state.sites.find((item) => item.id === state.editing.id);
     if (!site) return;
+
+    if (isDb()) {
+      if (!requireAuth()) return;
+      const ok = window.confirm(`確定刪除站台「${site.name}」？設備清單與已上傳的照片也會一併刪除，且無法復原。`);
+      if (!ok) return;
+      try {
+        await DB.deleteSite(site);
+        closeEdit();
+        closeDetail();
+        await loadDbData();
+        rebuildCategoryMaps();
+        rebuildFilterOptions();
+        renderAll();
+        toast('已刪除「' + site.name + '」。');
+      } catch (err) {
+        console.error(err);
+        showFormError('刪除失敗：' + (err.message || err));
+      }
+      return;
+    }
+
     const ok = window.confirm(`確定刪除站台「${site.name}」？此動作會同時移除其設備清單，儲存後需匯出 Excel。`);
     if (!ok) return;
 
@@ -1127,8 +1506,9 @@
     const siteRows = state.sites.map((site) => {
       const progress = site.progress || {};
       const notes = site.notes || {};
+      const primaryPhoto = state.photos.find((photo) => photo.siteName === site.name);
       return [
-        site.ran, site.name, site.style, site.photoUrl,
+        site.ran, site.name, site.style, primaryPhoto ? primaryPhoto.url : site.photoUrl,
         toNum(site.lat), toNum(site.lng), site.owner,
         clamp(progress.power), notes.powerNote,
         clamp(progress.fiber), notes.fiberNote,
@@ -1159,18 +1539,20 @@
   }
 
   function afterExport(message) {
-    state.dirty = false;
     state.lastExport = Date.now();
-    persist();
+    if (!DB.enabled) {
+      state.dirty = false;
+      persist();
+    }
     renderAll();
-    toast(message || '已產出 Excel，請上傳 OneDrive / GitHub。');
+    toast(message || (DB.enabled ? '已匯出 Excel 備份。' : '已產出 Excel，請上傳 OneDrive / GitHub。'));
   }
 
   function downloadXlsx() {
     try {
       const wb = buildWorkbook();
       XLSX.writeFile(wb, XLSX_NAME, { compression: true });
-      afterExport('已下載 site.xlsx，請上傳 OneDrive / GitHub。');
+      afterExport(DB.enabled ? '已下載 Excel 備份。' : '已下載 site.xlsx，請上傳 OneDrive / GitHub。');
     } catch (err) {
       console.error(err);
       toast('匯出失敗：' + (err.message || err), 'error');
@@ -1306,10 +1688,46 @@
   }
 
   async function importXlsx(file) {
+    if (DB.enabled && !isDb()) {
+      toast('資料庫離線，暫時無法匯入。', 'error');
+      return;
+    }
     try {
       const buffer = await file.arrayBuffer();
       const wb = XLSX.read(buffer, { type: 'array' });
       const parsed = parseWorkbook(wb);
+
+      if (isDb()) {
+        if (!requireAuth()) return;
+        const ok = window.confirm(
+          `將以 Excel 內容覆蓋資料庫：\n`
+          + `站台 ${parsed.sites.length} 筆、扇形 ${parsed.sectors.length} 筆、設備 ${parsed.inventory.length} 筆。\n`
+          + `同名站台的照片會保留，其餘照片會随站台移除。確定匯入？`
+        );
+        if (!ok) return;
+        const importBtn = $('importXlsx');
+        if (importBtn) {
+          importBtn.disabled = true;
+          importBtn.textContent = '匯入中…';
+        }
+        try {
+          await DB.replaceAll(parsed);
+          await loadDbData();
+          rebuildCategoryMaps();
+          rebuildFilterOptions();
+          renderAll();
+          fitMap();
+          closeDetail();
+          setTab('list');
+          toast(`已匯入 ${parsed.sites.length} 站、${parsed.sectors.length} 扇形到資料庫。`);
+        } finally {
+          if (importBtn) {
+            importBtn.disabled = false;
+            importBtn.textContent = '從 Excel 匯入資料庫';
+          }
+        }
+        return;
+      }
 
       state.sites = parsed.sites;
       state.sectors = parsed.sectors;
@@ -1335,7 +1753,12 @@
   }
 
   function reloadRemote() {
-    if (!window.confirm('重新載入會清除本機暫存，還原為網站最新的 data.js。確定繼續？')) return;
+    if (isDb()) {
+      if (!window.confirm('重新讀取資料庫的最新資料？未儲存的表單內容不會保留。')) return;
+      refreshFromDb(false);
+      return;
+    }
+    if (!window.confirm('重新載入會清除本機暫存，還原為網站最新的資料。確定繼續？')) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (err) { /* ignore */ }
@@ -1434,6 +1857,11 @@
     const detailContent = $('detailContent');
     if (detailContent) {
       detailContent.addEventListener('click', (event) => {
+        const thumb = event.target.closest('[data-photo-url]');
+        if (thumb) {
+          openLightbox(thumb.dataset.photoUrl);
+          return;
+        }
         const editBtn = event.target.closest('#detailEditBtn');
         if (editBtn && state.activeSiteId) {
           openEdit(state.activeSiteId);
@@ -1461,9 +1889,38 @@
     const openSyncBtn = $('openSyncBtn');
     if (openSyncBtn) openSyncBtn.addEventListener('click', () => setTab('sync'));
 
+    const authBtn = $('authBtn');
+    if (authBtn) {
+      authBtn.addEventListener('click', () => {
+        if (state.user) setTab('sync');
+        else openLogin('登入後才能編輯資料與上傳照片。');
+      });
+    }
+
+    const accountBtn = $('accountBtn');
+    if (accountBtn) accountBtn.addEventListener('click', toggleAccount);
+
+    const loginForm = $('loginForm');
+    if (loginForm) loginForm.addEventListener('submit', submitLogin);
+
+    document.querySelectorAll('[data-close-login]').forEach((node) => {
+      node.addEventListener('click', closeLogin);
+    });
+
+    const lightbox = $('lightbox');
+    if (lightbox) {
+      lightbox.addEventListener('click', (event) => {
+        if (event.target === lightbox || event.target.closest('#lightboxClose')) closeLightbox();
+      });
+    }
+
     const refreshBtn = $('refreshBtn');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => {
+        if (isDb()) {
+          refreshFromDb(false);
+          return;
+        }
         if (state.dirty && !window.confirm('有尚未匯出的變更，重新載入會還原為 data.js。確定嗎？')) return;
         allowUnload = true;
         window.location.reload();
@@ -1564,6 +2021,68 @@
       });
     }
 
+    const photoInput = $('fPhotoFile');
+    if (photoInput) {
+      photoInput.addEventListener('change', () => {
+        if (!state.editing) return;
+        if (!DB.enabled) {
+          toast('尚未設定資料庫，無法上傳照片。', 'error');
+          photoInput.value = '';
+          return;
+        }
+        const files = Array.from(photoInput.files || []);
+        photoInput.value = '';
+        if (!files.length) return;
+
+        const room = MAX_PHOTOS - state.editing.photos.length - state.editing.newPhotos.length;
+        if (room <= 0) {
+          toast(`每個站台最多 ${MAX_PHOTOS} 張照片。`, 'error');
+          return;
+        }
+        let added = 0;
+        files.slice(0, room).forEach((file) => {
+          if (!/^image\//i.test(file.type || '')) {
+            toast(`「${file.name}」不是圖片檔，已略過。`, 'error');
+            return;
+          }
+          if (file.size > 20 * 1024 * 1024) {
+            toast(`「${file.name}」超過 20MB，已略過。`, 'error');
+            return;
+          }
+          state.editing.newPhotos.push({
+            file,
+            name: file.name,
+            preview: URL.createObjectURL(file),
+          });
+          added += 1;
+        });
+        if (files.length > room) toast(`最多 ${MAX_PHOTOS} 張，超出部分已略過。`, 'error');
+        if (added) renderPhotoEditor();
+      });
+    }
+
+    const photoEditor = $('photoEditor');
+    if (photoEditor) {
+      photoEditor.addEventListener('click', (event) => {
+        const del = event.target.closest('.photo-del');
+        if (!del || !state.editing) return;
+        if (del.dataset.kind === 'new') {
+          const index = Number(del.dataset.index);
+          const item = state.editing.newPhotos[index];
+          if (item && item.preview) URL.revokeObjectURL(item.preview);
+          state.editing.newPhotos.splice(index, 1);
+        } else {
+          const id = del.dataset.id;
+          const index = state.editing.photos.findIndex((photo) => photo.id === id);
+          if (index >= 0) {
+            const [photo] = state.editing.photos.splice(index, 1);
+            state.editing.removePhotos.push(photo);
+          }
+        }
+        renderPhotoEditor();
+      });
+    }
+
     const download = $('downloadXlsx');
     if (download) download.addEventListener('click', downloadXlsx);
 
@@ -1586,13 +2105,21 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
+        if ($('lightbox') && !$('lightbox').hidden) {
+          closeLightbox();
+          return;
+        }
+        if ($('loginModal') && !$('loginModal').hidden) {
+          closeLogin();
+          return;
+        }
         if ($('editModal') && !$('editModal').hidden) closeEdit();
         else if (state.activeSiteId) closeDetail();
       }
     });
 
     window.addEventListener('beforeunload', (event) => {
-      if (!state.dirty || allowUnload) return;
+      if (DB.enabled || !state.dirty || allowUnload) return;
       event.preventDefault();
       event.returnValue = '';
     });
@@ -1627,11 +2154,39 @@
     if (loading) {
       loading.hidden = false;
       const label = $('mapLoadingText');
-      if (label) label.textContent = '正在載入 site.xlsx…';
+      if (label) label.textContent = DB.enabled ? '正在連線資料庫…' : '正在載入 site.xlsx…';
     }
 
-    await loadLiveData();
+    if (DB.enabled) {
+      try {
+        await DB.init();
+        state.user = DB.currentUser();
+        DB.onAuthChange((session) => {
+          state.user = session ? session.user : null;
+          renderAuth();
+          renderSync();
+        });
+        DB.subscribeData(() => scheduleRefresh());
+        await loadDbData();
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) { /* ignore */ }
+      } catch (err) {
+        console.error(err);
+        state.dbError = err.message || String(err);
+        state.mode = 'readonly';
+        try {
+          await loadLiveData();
+        } catch (fallbackErr) {
+          console.error(fallbackErr);
+        }
+        toast('資料庫連線失敗，目前顯示唯讀備援資料。', 'error');
+      }
+    } else {
+      await loadLiveData();
+    }
 
+    renderAuth();
     rebuildCategoryMaps();
     rebuildFilterOptions();
     renderAll();
@@ -1645,11 +2200,13 @@
     if (loading) loading.hidden = true;
 
     if (!state.sites.length) {
-      toast('site.xlsx 與 data.js 都沒有站台資料，請由「Excel 同步」匯入檔案。', 'error');
+      toast(DB.enabled ? '資料庫沒有站台資料，請先匯入 Excel 或新增站台。' : 'site.xlsx 與 data.js 都沒有站台資料，請由「同步」匯入檔案。', 'error');
     }
 
-    if (state.dirty) toast('已還原瀏覽器中的未匯出編輯。');
-    else if (state.staleSaved) toast('資料檔已更新，先前的本機暫存已清除。', 'error');
+    if (!DB.enabled) {
+      if (state.dirty) toast('已還原瀏覽器中的未匯出編輯。');
+      else if (state.staleSaved) toast('資料檔已更新，先前的本機暫存已清除。', 'error');
+    }
   }
 
   if (document.readyState === 'loading') {

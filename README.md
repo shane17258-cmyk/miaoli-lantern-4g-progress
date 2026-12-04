@@ -1,75 +1,61 @@
 # 苗栗燈會｜基地台部署監控
 
-以地圖為核心的靜態監控頁面，呈現苗栗燈會臨時台與扇形涵蓋規劃。資料來源為 `site.xlsx`，可在網頁上直接編輯站台進度與設備資料，再匯出／覆寫回 Excel。
+以地圖為核心的站台進度管理頁面。資料存放在 Supabase（PostgreSQL + Storage），可在網頁上直接新增／編輯站台、更新四項進度、上傳現場照片，其他裝置會即時看到變更。Excel 保留為備份與一次性匯入工具。
 
 - 線上瀏覽：<https://shane17258-cmyk.github.io/miaoli-lantern-4g-progress/>
-- 資料檔：`site.xlsx`（三個工作表）
-- 前端：Leaflet 地圖 + SheetJS Excel 讀寫，無需後端
-- 資料載入：每次開啟頁面都會讀取 repo 根目錄的 `site.xlsx`；`data.js` 僅作為無法讀取 Excel 時的離線備援。
+- 後端：Supabase（免費方案即可）
+- 前端：Leaflet 地圖 + SheetJS Excel 讀寫，部署在 GitHub Pages
+- 設定步驟：見 [`SETUP-SUPABASE.md`](SETUP-SUPABASE.md)
 
 ## 功能
 
 - **地圖監控**：站台釘選、扇形涵蓋圖層、依負責人／RAN／樣式／電力／開台狀態著色。
 - **站台清單**：搜尋、下拉篩選、進度條與平均進度，點選開啟詳情。
-- **站台詳情**：電力／光纖／工程／開台四項進度與備註、4G/5G 組態、RU 設備清單、現場圖片。
+- **站台詳情**：電力／光纖／工程／開台四項進度與備註、4G/5G 組態、RU 設備清單、現場照片相簿。
 - **總覽儀表板**：站台數、已開台、平均開台、待開台、各階段平均、負責人工作量、開台分布與待開台焦點。
-- **網頁編修**：新增／編輯／刪除站台，修改進度、備註、組態與 RU 設備列；變更暫存在瀏覽器 `localStorage`。
-- **Excel 同步**：匯入 `site.xlsx`、下載更新後的 Excel，或在桌機直接覆寫 OneDrive 裡的檔案。
-- **手機版**：地圖＋底部清單的雙區版面，表單全螢幕顯示，適合現場用手機更新。
+- **網頁編修**：新增／編輯／刪除站台，修改進度、備註、組態與 RU 設備列；儲存即寫入資料庫。
+- **照片上傳**：每個站台最多 8 張，瀏覽器自動壓縮長邊至 1600px 後上傳 Supabase Storage，詳情頁可點擊放大。
+- **權限控管**：任何人可瀏覽；登入共用帳號後才能編輯與上傳。
+- **即時更新**：其他裝置儲存後，透過 Realtime 自動刷新。
+- **Excel**：可匯出目前資料備份，或把舊 Excel 一次性匯入資料庫。
+- **手機版**：地圖＋底部清單雙區版面，表單全螢幕顯示。
 
-## Excel 同步流程
+## 資料流
 
-靜態網站無法直接取得 Microsoft 帳號權限，所以不會在背景偷偷寫入 OneDrive；請依下列方式完成同步。
+```
+瀏覽器 ──登入（Supabase Auth）──┐
+   │                             │
+   ├── 讀取站台／扇形／設備 ◄────┤ Supabase PostgreSQL
+   ├── 儲存變更 ────────────────►│
+   └── 上傳照片 ────────────────►┘ Supabase Storage（site-photos，公開讀取）
 
-### 桌機（Chrome / Edge）
+Excel 匯出 ◄── 目前資料      Excel 匯入 ──► 覆蓋資料庫（需登入）
+```
 
-1. 在網頁上編輯資料，右上角「Excel 同步」會出現未匯出提示。
-2. 進入「同步」分頁，按 **直接覆寫 Excel（桌機）**。
-3. 選擇 OneDrive 資料夾中的 `site.xlsx`（建議先關閉 Excel，避免檔案鎖定）。
-4. 檔案寫回後，OneDrive 會自動上傳。
-5. 若要更新公開網站，請在專案資料夾提交並推送 `site.xlsx`；網站重新整理後會直接讀取最新檔案。
-
-### 手機
-
-1. 編輯完成後，進入「同步」分頁，按 **下載更新後的 Excel**。
-2. 用 OneDrive App 開啟下載的 `site.xlsx`，取代原本的檔案。
-3. 若要更新公開網站，再到 GitHub 網頁把同一個 `site.xlsx` 上傳到 repo 根目錄並提交；等部署完成後重新整理網站。
-
-> **重要**：OneDrive 與 GitHub Pages 是兩個獨立位置。只更新 OneDrive 不會改變公開網站；公開網站必須更新 repo 中的 `site.xlsx`。網站載入時會直接解析該檔案，所以不需要另外執行轉檔。
-
-### 匯入既有 Excel
-
-「同步」分頁 → **匯入 Excel 檔案**，選擇符合格式的 `site.xlsx`。匯入會取代目前瀏覽器中的資料，並保留三個工作表內容。
-
-## Excel 格式
-
-`site.xlsx` 需包含以下三個工作表（欄位名稱請保持一致）：
-
-| 工作表 | 欄位 |
-| --- | --- |
-| `扇形規劃` | `name`, `lat`, `lon`, `radius_m`, `center_azimuth`, `beamwidth`, `type` |
-| `臨時台進度` | `RAN`, `name`, `style`, `現場圖片`, `lat`, `lng`, `owner`, `powerProgress`, `powerNote`, `fiberProgress`, `fiberNote`, `engProgress`, `engNote`, `onAirProgress`, `onAirNote`, `config_4G`, `config_5G`, `RU_4G`, `RU_5G`, `power`, `power_4G`, `power_5G`, `sys_4G`, `sys_5G` |
-| `設備序號與數量` | `站台名稱`, `項目`, `序號`, `數量` |
-
-- 進度欄位為 0–100 的整數。
-- `設備序號與數量` 以「站台名稱」對應 `臨時台進度` 的 `name`。
-- `現場圖片` 若填本機路徑（例如 `C:\Users\...`），網站無法讀取，只會顯示路徑提示；請改用 `https://` 網址或 `images/` 相對路徑。
+- 未設定 `supabase-config.js` 時，網站會退回原本的唯讀 Excel 模式（讀取 `site.xlsx`／`data.js`）。
+- 資料庫連線失敗時同樣顯示唯讀備援資料，不會讓使用者誤以為已儲存。
 
 ## 檔案結構
 
 ```
 index.html                 頁面結構
 site.css                   版面與手機版樣式
-site.js                    地圖、編輯、Excel 匯入匯出邏輯
-data.js                    site.xlsx 無法載入時的離線備援（可選）
-site.xlsx                  Excel 資料來源（同步 OneDrive、repo）
-tools/xlsx_to_js.py        選用：由 site.xlsx 重新產生 data.js 備援
-vendor/leaflet/            Leaflet 1.9.4（離線自帶）
-vendor/xlsx/               SheetJS 0.18.5（離線自帶）
+site.js                    地圖、編輯、照片、Excel 邏輯
+db.js                      Supabase 資料層（讀寫、登入、Storage、Realtime）
+supabase-config.js         Supabase URL / anon key 設定（需填寫）
+supabase/schema.sql        建表、權限、Storage bucket、Realtime
+supabase/seed.sql          由 site.xlsx 產生的初始資料
+tools/xlsx_to_sql.py       site.xlsx → seed.sql
+tools/xlsx_to_js.py        site.xlsx → data.js（離線備援）
+data.js                    離線備援資料
+site.xlsx                  Excel 備份／匯入來源
+vendor/leaflet/            Leaflet 1.9.4
+vendor/xlsx/               SheetJS 0.18.5
+vendor/supabase/           supabase-js 2.120.0
 .github/workflows/pages.yml GitHub Pages 部署流程
 ```
 
-`app.js`、`styles.css` 是舊版營運中心儀表板檔案，目前未被新頁面引用，保留僅供對照。
+`app.js`、`styles.css` 是舊版儀表板檔案，目前未被引用。
 
 ## 本機預覽
 
@@ -77,28 +63,27 @@ vendor/xlsx/               SheetJS 0.18.5（離線自帶）
 python -m http.server 8000
 ```
 
-開啟 <http://localhost:8000/>。網站會透過 HTTP 讀取同資料夾的 `site.xlsx`。
+開啟 <http://localhost:8000/>。
 
-若直接雙擊 `index.html`（`file://`），瀏覽器會阻擋 Excel 讀取，此時改用 `data.js` 備援資料。修改 `site.xlsx` 後可選擇性更新備援：
+## Excel 格式
 
-```powershell
-pip install openpyxl
-python tools/xlsx_to_js.py
-```
+匯入檔案需包含三個工作表（欄位名稱保持一致）：
+
+| 工作表 | 欄位 |
+| --- | --- |
+| `扇形規劃` | `name`, `lat`, `lon`, `radius_m`, `center_azimuth`, `beamwidth`, `type` |
+| `臨時台進度` | `RAN`, `name`, `style`, `現場圖片`, `lat`, `lng`, `owner`, `powerProgress`, `powerNote`, `fiberProgress`, `fiberNote`, `engProgress`, `engNote`, `onAirProgress`, `onAirNote`, `config_4G`, `config_5G`, `RU_4G`, `RU_5G`, `power`, `power_4G`, `power_5G`, `sys_4G`, `sys_5G` |
+| `設備序號與數量` | `站台名稱`, `項目`, `序號`, `數量` |
+
+匯入會以檔案內容取代資料庫中的站台、扇形與設備；同名站台的照片會保留。
 
 ## 部署
 
-推送到 `main` 分支後，GitHub Actions 會上傳整份靜態網站並部署到 GitHub Pages；`site.xlsx` 會一起部署，前端於瀏覽器載入時解析。
-
-```powershell
-git add .
-git commit -m "更新苗栗燈會基地台監控"
-git push
-```
+推送到 `main` 分支後，GitHub Actions 會把整份靜態網站部署到 GitHub Pages。`supabase-config.js` 的 anon key 是設計給前端使用的公開金鑰，實際寫入權限由 Row Level Security 控制。
 
 ## 已知限制
 
-- 靜態網站沒有後端，無法自動寫入 OneDrive；需透過上述「直接覆寫」或「下載後上傳」完成。
-- 網頁編輯暫存在各瀏覽器的 `localStorage`，換裝置不會自動同步。
-- 直接覆寫檔案需要支援 File System Access API 的桌機 Chrome／Edge；其他瀏覽器會改用下載。
-- 現場圖片若為本機路徑，部署後無法顯示。
+- 需要 Supabase 免費帳號；免費專案閒置數日會自動暫停，收到通知後在 Dashboard 按 Restore 即可。
+- 共用帳號代表所有登入者權限相同；請在 Supabase 關閉公開註冊，只保留管理員建立的帳號。
+- 照片存放在 Supabase Storage，刪除站台時會一併刪除照片，無法復原。
+- 網頁壓縮使用瀏覽器解碼；少數 iPhone HEIC 照片若瀏覽器無法解碼，會以原檔上傳。
