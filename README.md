@@ -79,7 +79,7 @@ python -m http.server 8000
 
 ## 部署
 
-推送到 `main` 分支後，GitHub Actions 會把整份靜態網站部署到 GitHub Pages。`supabase-config.js` 的 anon key 是設計給前端使用的公開金鑰，實際寫入權限由 Row Level Security 控制。
+推送到 `main` 分支後，GitHub Actions 會把整份靜態網站部署到 GitHub Pages。`supabase-config.js` 的 publishable key（或舊版 anon key）是設計給前端使用的公開金鑰，實際寫入權限由 Row Level Security 控制；請勿把 secret key／service_role 放進前端。
 
 ## 已知限制
 

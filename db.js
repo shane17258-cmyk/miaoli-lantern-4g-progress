@@ -319,7 +319,7 @@
       + '-' + Math.random().toString(36).slice(2, 8) + '.' + prepared.ext;
     const upload = await client.storage.from(BUCKET).upload(path, prepared.blob, {
       contentType: prepared.contentType,
-      cacheControl: '31536000',
+      cacheControl: '604800',
       upsert: false,
     });
     if (upload.error) throw fail(upload.error, '圖片上傳失敗');

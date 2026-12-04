@@ -166,7 +166,7 @@ begin
     raise exception 'not authorized';
   end if;
 
-  delete from public.sectors;
+  delete from public.sectors where id is not null;
   insert into public.sectors (name, lat, lon, radius_m, center_azimuth, beamwidth, type, sort_order)
   select x.name, x.lat, x.lon, x.radius_m, x.center_azimuth, x.beamwidth, x.type, x.sort_order
   from jsonb_to_recordset(coalesce(p_sectors, '[]'::jsonb)) as x(
@@ -226,7 +226,7 @@ begin
     sort_order = excluded.sort_order,
     updated_at = now();
 
-  delete from public.inventory;
+  delete from public.inventory where id is not null;
   insert into public.inventory (site_name, item, serial, qty, sort_order)
   select x.site_name, x.item, x.serial, x.qty, x.sort_order
   from jsonb_to_recordset(coalesce(p_inventory, '[]'::jsonb)) as x(

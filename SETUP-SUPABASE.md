@@ -30,21 +30,24 @@
 
 ## 4. 取得連線資訊
 
-1. 左側 **Project Settings** → **API**。
+1. 點頁面上方綠色 **Connect**，或左側 **Settings → API Keys**。
 2. 複製：
-   - **Project URL**（形如 `https://abcdefgh.supabase.co`）
-   - **anon public** key（`Project API keys` 區塊）
+   - **Project URL**（形如 `https://abcdefgh.supabase.co`，不要加上 `/rest/v1/`）
+   - **Publishable key**（`sb_publishable_...`）
+     - 舊版專案若只有 **anon** key（`eyJ...`）也可以使用。
 3. 打開 `supabase-config.js`，填入：
 
 ```js
 window.SUPABASE_CONFIG = {
   url: 'https://abcdefgh.supabase.co',
-  anonKey: 'eyJhbGciOi...',
+  anonKey: 'sb_publishable_...',
   bucket: 'site-photos',
 };
 ```
 
 4. 重新整理網站，右上角會出現「登入」；登入後即可編輯。
+
+> ⚠️ **Secret key**（`sb_secret_...`）或 **service_role** 權限過大，絕對不要放進前端或 `supabase-config.js`。
 
 ## 5. 驗證
 
