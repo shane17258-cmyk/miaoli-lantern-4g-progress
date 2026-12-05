@@ -1647,6 +1647,13 @@ p {
   color: var(--amber);
 }
 
+.sync-note {
+  margin: 6px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--faint);
+}
+
 .source-line {
   margin-top: 12px;
   padding-top: 10px;

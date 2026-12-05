@@ -186,6 +186,11 @@
     return session ? session.user : null;
   }
 
+  function isAdminUser() {
+    const user = currentUser();
+    return Boolean(user && user.app_metadata && user.app_metadata.role === 'admin');
+  }
+
   function onAuthChange(fn) {
     authListeners.push(fn);
   }
@@ -430,6 +435,7 @@
   async function deleteSite(site) {
     if (!client) throw new Error('資料庫尚未初始化');
     if (!currentUser()) throw new Error('請先登入再刪除');
+    if (!isAdminUser()) throw new Error('只有管理員可以刪除站台');
     if (!site) return;
     const photos = await client.from('site_photos').select('*').eq('site_name', site.name);
     if (!photos.error && photos.data && photos.data.length) {
@@ -442,6 +448,7 @@
   async function replaceAll(dataset) {
     if (!client) throw new Error('資料庫尚未初始化');
     if (!currentUser()) throw new Error('請先登入再匯入資料');
+    if (!isAdminUser()) throw new Error('只有管理員可以匯入資料庫');
     const sites = (dataset.sites || []).map((site, index) => siteToRow(site, index));
     const sectors = (dataset.sectors || []).map(sectorToRow);
     const inventory = (dataset.inventory || []).map(inventoryToRow);
@@ -487,6 +494,7 @@
     signOut,
     currentSession,
     currentUser,
+    isAdmin: isAdminUser,
     onAuthChange,
     subscribeData,
     bucket: BUCKET,

@@ -120,6 +120,10 @@
     return !DB.enabled || Boolean(state.user);
   }
 
+  function isAdmin() {
+    return Boolean(state.user && state.user.app_metadata && state.user.app_metadata.role === 'admin');
+  }
+
   /* ----------------------------- auth ----------------------------- */
 
   function openLogin(message) {
@@ -154,19 +158,32 @@
     if (btn) {
       btn.hidden = !DB.enabled;
       btn.classList.toggle('is-authed', authed);
-      btn.title = authed ? (state.user.email || '已登入') : '登入共用帳號';
+      btn.title = authed ? (state.user.email || '已登入') : '登入帳號';
     }
 
+    const admin = isAdmin();
     const card = $('accountCard');
     if (card) card.hidden = !DB.enabled;
     if ($('accountName')) {
       $('accountName').textContent = authed ? (state.user.email || '已登入') : '未登入';
     }
     if ($('accountHint')) {
-      $('accountHint').textContent = authed ? '可編輯資料與上傳照片' : '登入後才能編輯資料與上傳照片';
+      $('accountHint').textContent = authed
+        ? (admin ? '管理員：可編輯、刪除站台與匯入 Excel' : '一般使用者：可編輯資料與上傳照片')
+        : '登入後才能編輯資料與上傳照片';
     }
     if ($('accountBtn')) $('accountBtn').textContent = authed ? '登出' : '登入';
     if ($('accountAvatar')) $('accountAvatar').textContent = authed ? '✓' : '👤';
+
+    // 刪除站台與 Excel 匯入僅限管理員
+    const canImport = !DB.enabled || admin;
+    if ($('importXlsx')) $('importXlsx').hidden = !canImport;
+    if ($('importNote')) {
+      $('importNote').hidden = canImport;
+      $('importNote').textContent = authed
+        ? '只有管理員可以從 Excel 匯入資料庫。'
+        : '登入管理員帳號後才能從 Excel 匯入資料庫。';
+    }
   }
 
   async function submitLogin(event) {
@@ -1074,7 +1091,7 @@
         hero.classList.add('is-dirty');
         if (orb) orb.textContent = '🔒';
         if (title) title.textContent = '唯讀模式';
-        if (sub) sub.textContent = '登入共用帳號後即可編輯資料與上傳照片。';
+        if (sub) sub.textContent = '登入帳號後即可編輯資料與上傳照片。';
       } else {
         hero.classList.add('is-locked');
         if (orb) orb.textContent = '!';
@@ -1135,7 +1152,7 @@
     if (source) {
       if (DB.enabled) {
         source.innerHTML = `資料來源：<code>Supabase</code>（PostgreSQL + Storage）<br>
-          照片存放於 <code>${esc(DB.bucket || 'site-photos')}</code> bucket，透過公開網址顯示；編輯與上傳需要登入共用帳號。<br>
+          照片存放於 <code>${esc(DB.bucket || 'site-photos')}</code> bucket，透過公開網址顯示；編輯與上傳需要登入帳號。<br>
           Excel 僅作為備份或一次性匯入，資料庫才是網站的主要來源。`;
       } else {
         const isXlsx = state.source === 'site.xlsx';
@@ -1260,7 +1277,7 @@
     };
 
     if ($('editTitle')) $('editTitle').textContent = site ? '編輯站台' : '新增站台';
-    if ($('deleteSiteBtn')) $('deleteSiteBtn').hidden = !site;
+    if ($('deleteSiteBtn')) $('deleteSiteBtn').hidden = !site || (DB.enabled && !isAdmin());
     if ($('formError')) $('formError').hidden = true;
 
     const center = map ? map.getCenter() : { lat: 24.6058, lng: 120.8232 };
@@ -1469,6 +1486,10 @@
 
   async function deleteSite() {
     if (!state.editing || !state.editing.id) return;
+    if (DB.enabled && !isAdmin()) {
+      toast('只有管理員可以刪除站台。', 'error');
+      return;
+    }
     const site = state.sites.find((item) => item.id === state.editing.id);
     if (!site) return;
 
@@ -1729,6 +1750,10 @@
   }
 
   async function importXlsx(file) {
+    if (DB.enabled && !isAdmin()) {
+      toast('只有管理員可以從 Excel 匯入資料庫。', 'error');
+      return;
+    }
     if (DB.enabled && !isDb()) {
       toast('資料庫離線，暫時無法匯入。', 'error');
       return;

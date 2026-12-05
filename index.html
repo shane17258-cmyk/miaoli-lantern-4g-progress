@@ -38,7 +38,7 @@
 
       <div class="header-actions">
         <button class="btn btn-quiet" id="refreshBtn" type="button" title="重新載入頁面" aria-label="重新載入頁面">↻</button>
-        <button class="btn btn-quiet auth-btn" id="authBtn" type="button" title="登入共用帳號">
+        <button class="btn btn-quiet auth-btn" id="authBtn" type="button" title="登入帳號">
           <span aria-hidden="true">👤</span><span class="hide-sm" id="authBtnText">登入</span>
         </button>
         <button class="btn btn-primary" id="addSiteBtn" type="button">＋ <span class="hide-sm">新增站台</span></button>
@@ -172,6 +172,7 @@
             <div class="sync-actions">
               <button class="btn btn-primary btn-block" id="downloadXlsx" type="button">匯出 Excel 備份</button>
               <button class="btn btn-ghost btn-block" id="importXlsx" type="button">從 Excel 匯入資料庫</button>
+              <p class="sync-note" id="importNote" hidden>只有管理員可以從 Excel 匯入資料庫。</p>
               <button class="btn btn-block" id="saveXlsx" type="button" hidden>直接覆寫 Excel（桌機）</button>
               <button class="btn btn-quiet btn-block" id="reloadRemote" type="button">重新整理資料庫資料</button>
               <input type="file" id="excelInput" accept=".xlsx,.xls" hidden />
@@ -180,7 +181,8 @@
             <div class="guide-card" id="guideCard">
               <h3>編輯與備份</h3>
               <ol>
-                <li>使用右上角或下方的<b>共用帳號登入</b>，即可新增、編輯站台與上傳現場照片。</li>
+                <li>使用右上角或下方的<b>帳號登入</b>，即可新增、編輯站台與上傳現場照片。</li>
+                <li>一般使用者可編輯資料；<b>刪除站台與 Excel 匯入僅限管理員</b>。</li>
                 <li>儲存後資料會直接寫入雲端資料庫，其他裝置重新整理或即時更新即可看到。</li>
                 <li>照片會自動壓縮（長邊 1600px）後上傳，單張上限 20MB。</li>
                 <li>Excel 只用於備份或一次性匯入；不再需要手動上傳 OneDrive 才能同步。</li>
@@ -309,7 +311,7 @@
       <header class="modal-head">
         <div>
           <p class="eyebrow">SIGN IN</p>
-          <h2 id="loginTitle">登入共用帳號</h2>
+          <h2 id="loginTitle">登入帳號</h2>
         </div>
         <button class="icon-btn" type="button" data-close-login aria-label="關閉登入視窗">✕</button>
       </header>

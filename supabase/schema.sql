@@ -119,6 +119,19 @@ alter table public.sectors enable row level security;
 alter table public.inventory enable row level security;
 alter table public.site_photos enable row level security;
 
+-- 管理員判斷：auth.users.raw_app_meta_data.role = 'admin'
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin';
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
 drop policy if exists "public read sites" on public.sites;
 create policy "public read sites" on public.sites for select using (true);
 
@@ -132,12 +145,20 @@ drop policy if exists "public read photos" on public.site_photos;
 create policy "public read photos" on public.site_photos for select using (true);
 
 drop policy if exists "authenticated write sites" on public.sites;
-create policy "authenticated write sites" on public.sites
-  for all to authenticated using (true) with check (true);
+drop policy if exists "authenticated insert sites" on public.sites;
+drop policy if exists "authenticated update sites" on public.sites;
+drop policy if exists "admin delete sites" on public.sites;
+create policy "authenticated insert sites" on public.sites
+  for insert to authenticated with check (true);
+create policy "authenticated update sites" on public.sites
+  for update to authenticated using (true) with check (true);
+create policy "admin delete sites" on public.sites
+  for delete to authenticated using (public.is_admin());
 
 drop policy if exists "authenticated write sectors" on public.sectors;
-create policy "authenticated write sectors" on public.sectors
-  for all to authenticated using (true) with check (true);
+drop policy if exists "admin write sectors" on public.sectors;
+create policy "admin write sectors" on public.sectors
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "authenticated write inventory" on public.inventory;
 create policy "authenticated write inventory" on public.inventory
@@ -166,8 +187,8 @@ security definer
 set search_path = public
 as $$
 begin
-  if coalesce(auth.role(), '') <> 'authenticated' then
-    raise exception 'not authorized';
+  if not public.is_admin() then
+    raise exception '只有管理員可以匯入資料庫';
   end if;
 
   delete from public.sectors where id is not null;

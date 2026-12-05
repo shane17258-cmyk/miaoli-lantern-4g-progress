@@ -13,11 +13,11 @@
 - **站台清單**：搜尋、下拉篩選、進度條與平均進度，點選開啟詳情。
 - **站台詳情**：電力／光纖／工程／開台四項進度與備註、4G/5G 組態、RU 設備清單、現場照片相簿。
 - **總覽儀表板**：站台數、已開台、平均開台、待開台、各階段平均、負責人工作量、開台分布與待開台焦點。
-- **網頁編修**：新增／編輯／刪除站台，修改進度、備註、組態與 RU 設備列；儲存即寫入資料庫。
+- **網頁編修**：新增／編輯站台，修改進度、備註、組態與設備列；儲存即寫入資料庫。刪除站台僅限管理員。
 - **照片上傳**：每個站台最多 8 張，瀏覽器自動壓縮長邊至 1600px 後上傳 Supabase Storage，詳情頁可點擊放大。
-- **權限控管**：任何人可瀏覽；登入共用帳號後才能編輯與上傳。
+- **權限控管**：任何人可瀏覽；登入帳號後才能編輯與上傳。刪除站台與 Excel 匯入僅限管理員。
 - **即時更新**：其他裝置儲存後，透過 Realtime 自動刷新。
-- **Excel**：可匯出目前資料備份，或把舊 Excel 一次性匯入資料庫。
+- **Excel**：可匯出目前資料備份；匯入資料庫僅限管理員。
 - **手機版**：地圖＋底部清單雙區版面，表單全螢幕顯示。
 
 ## 資料流
@@ -29,7 +29,7 @@
    ├── 儲存變更 ────────────────►│
    └── 上傳照片 ────────────────►┘ Supabase Storage（site-photos，公開讀取）
 
-Excel 匯出 ◄── 目前資料      Excel 匯入 ──► 覆蓋資料庫（需登入）
+Excel 匯出 ◄── 目前資料      Excel 匯入 ──► 覆蓋資料庫（需管理員）
 ```
 
 - 未設定 `supabase-config.js` 時，網站會退回原本的唯讀 Excel 模式（讀取 `site.xlsx`／`data.js`）。
@@ -80,6 +80,26 @@ python -m http.server 8000
 
 匯入會以檔案內容取代資料庫中的站台、扇形與設備；同名站台的照片會保留。匯出的 Excel 會使用新的 `設備` 與 `選單` 工作表格式。
 
+## 多帳號與權限
+
+- **一般使用者**：建立帳號後即可登入，可新增／編輯站台、設備與照片。
+- **管理員**：額外可刪除站台、修改扇形、從 Excel 匯入資料庫。
+- 在 Supabase **Authentication → Users → Add user** 建立帳號，勾選 **Auto Confirm User**。
+- 建議關閉公開註冊：**Authentication → Sign In / Providers → Email → Allow new users to sign up** 關閉。
+- 將帳號設為管理員（Supabase SQL Editor）：
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+  || jsonb_build_object('role', 'admin'),
+  updated_at = now()
+where lower(email) = lower('管理員@example.com');
+```
+
+- 修改角色後請**登出再登入**，新的 `app_metadata.role` 才會寫進 JWT。
+- 沒有設定 `role` 或 `role = member` 的帳號都是一般使用者。
+- 目前 `shane17258@gmail.com` 已設為管理員；其他新帳號預設為一般使用者。
+
 ## 部署
 
 推送到 `main` 分支後，GitHub Actions 會把整份靜態網站部署到 GitHub Pages。`supabase-config.js` 的 publishable key（或舊版 anon key）是設計給前端使用的公開金鑰，實際寫入權限由 Row Level Security 控制；請勿把 secret key／service_role 放進前端。
@@ -87,6 +107,6 @@ python -m http.server 8000
 ## 已知限制
 
 - 需要 Supabase 免費帳號；免費專案閒置數日會自動暫停，收到通知後在 Dashboard 按 Restore 即可。
-- 共用帳號代表所有登入者權限相同；請在 Supabase 關閉公開註冊，只保留管理員建立的帳號。
+- 請在 Supabase 關閉公開註冊，只保留管理員建立的帳號；一般使用者無法刪除站台或匯入 Excel。
 - 照片存放在 Supabase Storage，刪除站台時會一併刪除照片，無法復原。
 - 網頁壓縮使用瀏覽器解碼；少數 iPhone HEIC 照片若瀏覽器無法解碼，會以原檔上傳。
