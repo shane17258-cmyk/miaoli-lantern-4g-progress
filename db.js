@@ -109,6 +109,7 @@
   }
 
   function sectorToRow(sector, index) {
+    const order = Number.isFinite(Number(sector.sortOrder)) ? Number(sector.sortOrder) : index;
     return {
       name: str(sector.name),
       lat: num(sector.lat, 0),
@@ -117,7 +118,7 @@
       center_azimuth: Math.round(num(sector.center_azimuth, 0)),
       beamwidth: Math.round(num(sector.beamwidth, 60)),
       type: str(sector.type),
-      sort_order: index,
+      sort_order: order,
     };
   }
 
@@ -243,6 +244,7 @@
         center_azimuth: Math.round(num(row.center_azimuth, 0)),
         beamwidth: Math.round(num(row.beamwidth, 60)),
         type: str(row.type),
+        sortOrder: num(row.sort_order, 0),
       })),
       inventory: (inventory.data || []).map((row) => ({
         id: row.id,
@@ -369,7 +371,7 @@
     if (!currentUser()) throw new Error('請先登入再儲存');
 
     const {
-      id, fields, inventory, removePhotos = [], newPhotos = [], originalName = '',
+      id, fields, inventory, sectors, removePhotos = [], newPhotos = [], originalName = '',
     } = payload;
 
     const row = siteToRow(fields, payload.sortOrder);
@@ -407,6 +409,23 @@
     // 舊站名若被改名，FK 會自動更新；但保險起見再清一次舊名稱
     if (originalName && originalName !== name) {
       await client.from('inventory').delete().eq('site_name', originalName);
+    }
+
+    // 扇形：只更新既有扇形，新增／刪除仍由 Excel 匯入處理
+    if (Array.isArray(sectors) && sectors.length) {
+      for (let index = 0; index < sectors.length; index += 1) {
+        const sector = sectors[index];
+        if (!sector || !sector.id) continue;
+        const update = await client.from('sectors')
+          .update(sectorToRow(sector, index))
+          .eq('id', sector.id);
+        if (update.error) {
+          if (update.error.code === '42501') {
+            throw new Error('沒有修改扇形的權限，請確認已執行扇形權限 migration。');
+          }
+          throw fail(update.error, '儲存扇形失敗');
+        }
+      }
     }
 
     const warnings = [];

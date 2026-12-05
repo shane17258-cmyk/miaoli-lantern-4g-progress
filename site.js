@@ -169,7 +169,7 @@
     }
     if ($('accountHint')) {
       $('accountHint').textContent = authed
-        ? (admin ? '管理員：可編輯、刪除站台與匯入 Excel' : '一般使用者：可編輯資料與上傳照片')
+        ? (admin ? '管理員：可編輯站台／扇形、刪除站台與匯入 Excel' : '一般使用者：可編輯站台、設備、照片與扇形')
         : '登入後才能編輯資料與上傳照片';
     }
     if ($('accountBtn')) $('accountBtn').textContent = authed ? '登出' : '登入';
@@ -288,6 +288,19 @@
   function siteNumber(name) {
     const m = String(name || '').match(/\d+/);
     return m ? String(Number(m[0])) : '';
+  }
+
+  function sectorsForSite(site) {
+    if (!site) return [];
+    const n = siteNumber(site.name);
+    const byNumber = n
+      ? state.sectors.filter((sector) => siteNumber(sector.name) === n)
+      : [];
+    if (byNumber.length) return byNumber;
+    return state.sectors.filter((sector) =>
+      Math.abs(toNum(sector.lat) - toNum(site.lat)) < 0.00025 &&
+      Math.abs(toNum(sector.lon) - toNum(site.lng)) < 0.00025
+    );
   }
 
   function fmtDateTime(value) {
@@ -1229,6 +1242,23 @@
     </datalist>`;
   }
 
+  function renderSectorEditor() {
+    const box = $('sectorRows');
+    if (!box || !state.editing) return;
+    const rows = state.editing.sectors || [];
+    if (!rows.length) {
+      box.innerHTML = '<div class="inv-empty">此站台尚無扇形資料。</div>';
+      return;
+    }
+    box.innerHTML = rows.map((row, index) => `<div class="sector-row" data-index="${index}">
+      <span class="sector-name" title="${esc(row.name)}">${esc(row.name)}</span>
+      <input type="number" min="0" max="359" step="1" value="${toNum(row.center_azimuth)}" data-field="center_azimuth" aria-label="方位" />
+      <input type="number" min="1" max="360" step="1" value="${toNum(row.beamwidth, 60)}" data-field="beamwidth" aria-label="寬度" />
+      <input type="number" min="1" max="5000" step="1" value="${toNum(row.radius_m, 50)}" data-field="radius_m" aria-label="半徑" />
+      <input type="text" maxlength="20" value="${esc(row.type)}" data-field="type" aria-label="類型" />
+    </div>`).join('');
+  }
+
   function renderPhotoEditor() {
     const box = $('photoEditor');
     if (!box || !state.editing) return;
@@ -1263,12 +1293,15 @@
   function openEdit(siteId) {
     if (!requireAuth()) return;
     const site = siteId ? state.sites.find((item) => item.id === siteId) : null;
+    const siteSectors = site ? deepClone(sectorsForSite(site)) : [];
     state.editing = {
       id: site ? site.id : null,
       originalName: site ? site.name : '',
       inventory: site
         ? deepClone(state.inventory.filter((row) => row.siteName === site.name))
         : [],
+      sectors: siteSectors,
+      originalSectors: deepClone(siteSectors),
       photos: site
         ? deepClone(state.photos.filter((photo) => photo.siteName === site.name))
         : [],
@@ -1313,6 +1346,7 @@
     });
 
     renderProgressEditor(values.progress || {}, values.notes || {});
+    renderSectorEditor();
     renderInventoryEditor();
     renderPhotoEditor();
 
@@ -1369,6 +1403,35 @@
     };
   }
 
+  function collectSectors() {
+    if (!state.editing) return [];
+    const box = $('sectorRows');
+    return (state.editing.sectors || []).map((row, index) => {
+      const el = box ? box.querySelector(`.sector-row[data-index="${index}"]`) : null;
+      if (!el) return row;
+      const value = (field) => {
+        const input = el.querySelector(`[data-field="${field}"]`);
+        return input ? input.value : '';
+      };
+      return {
+        ...row,
+        center_azimuth: clamp(toNum(value('center_azimuth')), 0, 359),
+        beamwidth: clamp(toNum(value('beamwidth'), 60), 1, 360),
+        radius_m: Math.max(1, Math.round(toNum(value('radius_m'), 50))),
+        type: text(value('type')),
+      };
+    });
+  }
+
+  function sectorSnapshot(rows) {
+    return (rows || []).map((row) => ({
+      center_azimuth: clamp(toNum(row.center_azimuth), 0, 359),
+      beamwidth: clamp(toNum(row.beamwidth, 60), 1, 360),
+      radius_m: Math.max(1, Math.round(toNum(row.radius_m, 50))),
+      type: text(row.type),
+    }));
+  }
+
   function showFormError(message) {
     const box = $('formError');
     if (!box) return;
@@ -1406,6 +1469,10 @@
       }))
       .filter((row) => row.item);
 
+    const sectors = collectSectors();
+    const sectorsChanged = JSON.stringify(sectorSnapshot(sectors))
+      !== JSON.stringify(sectorSnapshot(state.editing.originalSectors));
+
     if (isDb()) {
       if (!requireAuth()) return;
       if (state.saving) return;
@@ -1425,6 +1492,7 @@
           originalName: state.editing.originalName,
           fields: data,
           inventory: cleanedInventory,
+          sectors: sectorsChanged ? sectors : undefined,
           removePhotos: state.editing.removePhotos || [],
           newPhotos: (state.editing.newPhotos || []).map((item) => item.file),
           sortOrder: site ? state.sites.indexOf(site) : state.sites.length,
@@ -1474,6 +1542,21 @@
     state.inventory = state.inventory.filter((row) => row.siteName !== state.editing.originalName);
     state.inventory = state.inventory.filter((row) => row.siteName !== data.name);
     state.inventory.push(...cleanedInventory);
+
+    if (sectorsChanged) {
+      const edits = new Map(sectors.map((row) => [row.id || row.name, row]));
+      state.sectors = state.sectors.map((row) => {
+        const edited = edits.get(row.id || row.name);
+        if (!edited) return row;
+        return {
+          ...row,
+          center_azimuth: edited.center_azimuth,
+          beamwidth: edited.beamwidth,
+          radius_m: edited.radius_m,
+          type: edited.type,
+        };
+      });
+    }
 
     markDirty();
     closeEdit();

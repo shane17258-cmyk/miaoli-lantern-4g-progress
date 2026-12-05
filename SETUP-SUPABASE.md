@@ -25,7 +25,7 @@
 1. 左側 **Authentication** → **Users** → **Add user** → **Create new user**。
 2. 輸入負責人的信箱與密碼，勾選 **Auto Confirm User**。可以重複這個步驟建立多個帳號。
 3. 重要：到 **Authentication** → **Sign In / Providers** → **Email**，關閉 **Allow new users to sign up**，避免陌生人自行註冊。
-4. 一般使用者建立後即可登入，可新增／編輯站台、設備與照片。
+4. 一般使用者建立後即可登入，可新增／編輯站台、設備、照片與扇形。
 5. 將管理員帳號加入 `role = admin`：到 **SQL Editor** 執行 `supabase/migrations/20261205_add_admin_roles.sql`，或直接執行：
 
 ```sql
@@ -37,8 +37,9 @@ where lower(email) = lower('管理員@example.com');
 ```
 
 6. 修改角色後請**登出再登入**，新的角色才會生效。
+7. 既有資料庫若扇形原本只有管理員能修改，請再執行 `supabase/migrations/20261205_sectors_for_members.sql`，放寬為所有登入者。
 
-> 管理員可刪除站台、修改扇形、從 Excel 匯入資料庫；一般使用者只能編輯站台、設備與照片。
+> 管理員可刪除站台、從 Excel 匯入資料庫；一般使用者可編輯站台、設備、照片與扇形。
 
 ## 4. 取得連線資訊
 

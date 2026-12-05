@@ -2,8 +2,8 @@
 -- 在 Supabase SQL Editor 執行一次即可；可重複執行。
 --
 -- 權限規則：
---   * 一般使用者（role 未設定或 = member）：可新增／編輯站台、設備、照片
---   * 管理員（role = admin）：可刪除站台、修改扇形、從 Excel 匯入資料庫
+--   * 一般使用者（role 未設定或 = member）：可新增／編輯站台、設備、照片、扇形
+--   * 管理員（role = admin）：可刪除站台、從 Excel 匯入資料庫
 --
 -- 管理員角色存放在 auth.users.raw_app_meta_data.role，登入後會出現在 JWT
 -- 的 app_metadata.role。修改角色後，該帳號需要重新登入才會生效。
@@ -41,13 +41,13 @@ create policy "admin delete sites" on public.sites
   for delete to authenticated using (public.is_admin());
 
 -- ---------------------------------------------------------
--- 3. 扇形：只有管理員可修改（Excel 匯入由 security definer 函式處理）
+-- 3. 扇形：所有登入者都可修改（Excel 匯入仍由 security definer 函式處理）
 -- ---------------------------------------------------------
 drop policy if exists "authenticated write sectors" on public.sectors;
 drop policy if exists "admin write sectors" on public.sectors;
 
-create policy "admin write sectors" on public.sectors
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "authenticated write sectors" on public.sectors
+  for all to authenticated using (true) with check (true);
 
 -- ---------------------------------------------------------
 -- 4. Excel 匯入：只有管理員可以執行

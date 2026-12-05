@@ -181,8 +181,8 @@
             <div class="guide-card" id="guideCard">
               <h3>編輯與備份</h3>
               <ol>
-                <li>使用右上角或下方的<b>帳號登入</b>，即可新增、編輯站台與上傳現場照片。</li>
-                <li>一般使用者可編輯資料；<b>刪除站台與 Excel 匯入僅限管理員</b>。</li>
+                <li>使用右上角或下方的<b>帳號登入</b>，即可新增、編輯站台、扇形與上傳現場照片。</li>
+                <li>一般使用者可編輯站台、設備、照片與扇形；<b>刪除站台與 Excel 匯入僅限管理員</b>。</li>
                 <li>儲存後資料會直接寫入雲端資料庫，其他裝置重新整理或即時更新即可看到。</li>
                 <li>照片會自動壓縮（長邊 1600px）後上傳，單張上限 20MB。</li>
                 <li>Excel 只用於備份或一次性匯入；不再需要手動上傳 OneDrive 才能同步。</li>
@@ -258,6 +258,17 @@
 
           <section class="form-section">
             <div class="form-section-head">
+              <h3>扇形涵蓋</h3>
+              <span>調整方位、寬度、半徑與類型</span>
+            </div>
+            <div class="sector-editor">
+              <div class="sector-head"><span>名稱</span><span>方位°</span><span>寬度°</span><span>半徑 m</span><span>類型</span></div>
+              <div id="sectorRows"></div>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <div class="form-section-head">
               <h3>工程進度</h3>
               <span>0–100%，可拖曳或直接輸入</span>
             </div>
@@ -317,7 +328,7 @@
       </header>
       <form id="loginForm">
         <div class="modal-body">
-          <div class="login-hint">登入後才能新增、編輯站台與上傳現場照片；未登入仍可瀏覽全部資料。</div>
+          <div class="login-hint">登入後才能新增、編輯站台、扇形與上傳現場照片；未登入仍可瀏覽全部資料。</div>
           <div class="form-error" id="loginError" hidden></div>
           <label class="field"><span>電子郵件</span>
             <input id="loginEmail" type="email" autocomplete="username" inputmode="email" required placeholder="ops@example.com" />

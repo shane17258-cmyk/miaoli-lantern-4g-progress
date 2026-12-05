@@ -157,8 +157,8 @@ create policy "admin delete sites" on public.sites
 
 drop policy if exists "authenticated write sectors" on public.sectors;
 drop policy if exists "admin write sectors" on public.sectors;
-create policy "admin write sectors" on public.sectors
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "authenticated write sectors" on public.sectors
+  for all to authenticated using (true) with check (true);
 
 drop policy if exists "authenticated write inventory" on public.inventory;
 create policy "authenticated write inventory" on public.inventory
