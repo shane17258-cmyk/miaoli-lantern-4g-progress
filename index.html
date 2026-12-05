@@ -42,10 +42,10 @@
           <span aria-hidden="true">👤</span><span class="hide-sm" id="authBtnText">登入</span>
         </button>
         <button class="btn btn-primary" id="addSiteBtn" type="button">＋ <span class="hide-sm">新增站台</span></button>
-        <button class="btn btn-sync" id="openSyncBtn" type="button">
+        <button class="btn btn-sync" id="openSyncBtn" type="button" title="開啟 Excel 備份與匯入" aria-label="開啟 Excel 備份與匯入">
           <span class="sync-arrow" aria-hidden="true">⇅</span>
-          <span class="hide-sm">同步</span>
-          <span class="dirty-dot" id="dirtyDot" hidden aria-label="有未同步變更"></span>
+          <span class="hide-sm">備份／匯入</span>
+          <span class="dirty-dot" id="dirtyDot" hidden aria-label="有尚未匯出的變更"></span>
         </button>
       </div>
     </header>
@@ -79,7 +79,7 @@
           </button>
           <button type="button" class="tab" role="tab" aria-selected="false" data-tab="dashboard">總覽</button>
           <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sync">
-            同步 <span class="tab-dot" id="tabDot" hidden></span>
+            備份 <span class="tab-dot" id="tabDot" hidden></span>
           </button>
         </nav>
 
@@ -147,7 +147,7 @@
             </div>
           </section>
 
-          <section class="tab-panel" id="panel-sync" role="tabpanel" aria-label="資料同步" hidden>
+          <section class="tab-panel" id="panel-sync" role="tabpanel" aria-label="備份與匯入" hidden>
             <div class="sync-hero" id="syncHero">
               <div class="sync-orb" id="syncOrb">✓</div>
               <div>
@@ -178,7 +178,7 @@
             </div>
 
             <div class="guide-card" id="guideCard">
-              <h3>編輯與同步</h3>
+              <h3>編輯與備份</h3>
               <ol>
                 <li>使用右上角或下方的<b>共用帳號登入</b>，即可新增、編輯站台與上傳現場照片。</li>
                 <li>儲存後資料會直接寫入雲端資料庫，其他裝置重新整理或即時更新即可看到。</li>

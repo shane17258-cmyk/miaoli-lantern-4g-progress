@@ -953,7 +953,7 @@
 
       <div class="detail-actions">
         <button class="btn btn-primary" id="detailEditBtn" type="button">編輯資料</button>
-        <button class="btn btn-ghost" id="detailSyncBtn" type="button">資料同步</button>
+        <button class="btn btn-ghost" id="detailSyncBtn" type="button" title="開啟 Excel 備份與匯入">Excel 備份</button>
       </div>
     `;
   }
