@@ -88,10 +88,10 @@ def main() -> int:
                 "onAir": clamp_progress(values.get("onAirProgress")),
             },
             "notes": {
-                "power": text(values.get("powerNote")),
-                "fiber": text(values.get("fiberNote")),
-                "eng": text(values.get("engNote")),
-                "onAir": text(values.get("onAirNote")),
+                "powerNote": text(values.get("powerNote")),
+                "fiberNote": text(values.get("fiberNote")),
+                "engNote": text(values.get("engNote")),
+                "onAirNote": text(values.get("onAirNote")),
             },
             "config4G": text(values.get("config_4G")),
             "config5G": text(values.get("config_5G")),
@@ -116,6 +116,7 @@ def main() -> int:
                 continue
             inventory.append({
                 "siteName": site_name,
+                "equipType": text(values.get("設備類型")),
                 "item": item,
                 "serial": text(values.get("序號") or values.get("S/N")),
                 "qty": text(values.get("數量")) or "1",

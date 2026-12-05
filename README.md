@@ -67,15 +67,18 @@ python -m http.server 8000
 
 ## Excel 格式
 
-匯入檔案需包含三個工作表（欄位名稱保持一致）：
+匯入檔案至少包含三個工作表（欄位名稱保持一致）：
 
 | 工作表 | 欄位 |
 | --- | --- |
 | `扇形規劃` | `name`, `lat`, `lon`, `radius_m`, `center_azimuth`, `beamwidth`, `type` |
 | `臨時台進度` | `RAN`, `name`, `style`, `現場圖片`, `lat`, `lng`, `owner`, `powerProgress`, `powerNote`, `fiberProgress`, `fiberNote`, `engProgress`, `engNote`, `onAirProgress`, `onAirNote`, `config_4G`, `config_5G`, `RU_4G`, `RU_5G`, `power`, `power_4G`, `power_5G`, `sys_4G`, `sys_5G` |
-| `設備序號與數量` | `站台名稱`, `項目`, `序號`, `數量` |
+| `設備` | `站台名稱`, `設備類型`, `設備`, `序號`, `數量` |
+| `選單`（可省略） | `電力`, `光纖`, `工程`, `開台`, `進度`（僅供 Excel 下拉選單參考） |
 
-匯入會以檔案內容取代資料庫中的站台、扇形與設備；同名站台的照片會保留。
+舊版 `設備序號與數量`（`站台名稱`, `項目`, `序號`, `數量`）仍可匯入，系統會自動轉成新格式。
+
+匯入會以檔案內容取代資料庫中的站台、扇形與設備；同名站台的照片會保留。匯出的 Excel 會使用新的 `設備` 與 `選單` 工作表格式。
 
 ## 部署
 

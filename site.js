@@ -33,6 +33,25 @@
     { key: 'onAir', label: '開台', noteKey: 'onAirNote', color: '#34d399', cls: 'c-onair' },
   ];
 
+  // 對應 Excel「選單」工作表；保留為建議值，仍可自由輸入
+  const NOTE_OPTIONS = {
+    power: ['申請中', '變壓器完成', '配電箱完成', '待電線佈放', '完成'],
+    fiber: ['申請中', '待淺挖', '待佈纜', '待測通', '完成'],
+    eng: ['物料申請', '物料指配', '物料領用', '完成'],
+    onAir: ['SD申請中', 'BBU端完成', '有SD，待開台', '完成'],
+  };
+
+  const EQUIP_TYPES = ['主設備', '天線', '系統', '光纖', 'DWDM', '電源模組'];
+
+  // Excel「選單」工作表：備註用語與進度百分比對照
+  const MENU_ROWS = [
+    ['申請中', '申請中', '', '', 0],
+    ['變壓器完成', '待淺挖', '物料申請', 'SD申請中', 25],
+    ['配電箱完成', '待佈纜', '物料指配', 'BBU端完成', 50],
+    ['待電線佈放', '待測通', '物料領用', '有SD，待開台', 75],
+    ['完成', '完成', '完成', '完成', 100],
+  ];
+
   const CONFIG_FIELDS = [
     ['RAN 類型', 'ran'],
     ['樣式', 'style'],
@@ -853,11 +872,12 @@
     let inventoryHtml = '';
     if (inventory.length) {
       inventoryHtml = `<div class="detail-section">
-        <h4>RU 設備清單 <span>${inventory.length} 筆</span></h4>
+        <h4>設備清單 <span>${inventory.length} 筆</span></h4>
         <table class="ru-table">
-          <thead><tr><th>項目</th><th>序號</th><th style="text-align:right;">數量</th></tr></thead>
+          <thead><tr><th>設備類型</th><th>設備</th><th>序號</th><th style="text-align:right;">數量</th></tr></thead>
           <tbody>
             ${inventory.map((row) => `<tr>
+              <td><span class="eq-type">${esc(row.equipType || '—')}</span></td>
               <td>${esc(row.item)}</td>
               <td>${esc(row.serial || '—')}</td>
               <td class="num">${esc(row.qty || '1')}</td>
@@ -1165,7 +1185,10 @@
           min="0" max="100" step="1" value="${value}"
           style="--pe-color:${p.color};--pe-pct:${value}%" />
         <input class="pe-note" id="pe-note-${p.key}" data-note-key="${p.noteKey}" type="text" maxlength="120"
-          value="${esc((notes || {})[p.noteKey])}" placeholder="備註（寫入 ${p.noteKey}）" />
+          list="note-options-${p.key}" value="${esc((notes || {})[p.noteKey])}" placeholder="備註（寫入 ${p.noteKey}）" />
+        <datalist id="note-options-${p.key}">
+          ${(NOTE_OPTIONS[p.key] || []).map((option) => `<option value="${esc(option)}"></option>`).join('')}
+        </datalist>
       </div>`;
     }).join('');
   }
@@ -1179,11 +1202,14 @@
       return;
     }
     box.innerHTML = rows.map((row, index) => `<div class="inv-row" data-index="${index}">
-      <input class="inv-item" type="text" value="${esc(row.item)}" placeholder="項目" aria-label="設備項目" />
+      <input class="inv-type" type="text" value="${esc(row.equipType)}" placeholder="設備類型" list="equipTypeOptions" aria-label="設備類型" />
+      <input class="inv-item" type="text" value="${esc(row.item)}" placeholder="設備" aria-label="設備名稱" />
       <input class="inv-serial" type="text" value="${esc(row.serial)}" placeholder="序號" aria-label="設備序號" />
       <input class="inv-qty" type="text" value="${esc(row.qty)}" placeholder="1" aria-label="設備數量" />
       <button class="inv-del" type="button" data-index="${index}" aria-label="刪除設備列">✕</button>
-    </div>`).join('');
+    </div>`).join('') + `<datalist id="equipTypeOptions">
+      ${EQUIP_TYPES.map((type) => `<option value="${esc(type)}"></option>`).join('')}
+    </datalist>`;
   }
 
   function renderPhotoEditor() {
@@ -1243,7 +1269,7 @@
       photoUrl: '', config4G: '', config5G: '', ru4G: '', ru5G: '',
       power: '', power4G: '', power5G: '', sys4G: '', sys5G: '',
       progress: { power: 0, fiber: 0, eng: 0, onAir: 0 },
-      notes: { power: '', fiber: '', eng: '', onAir: '' },
+      notes: { powerNote: '', fiberNote: '', engNote: '', onAirNote: '' },
     };
 
     const fields = {
@@ -1356,6 +1382,7 @@
     const cleanedInventory = state.editing.inventory
       .map((row) => ({
         siteName: data.name,
+        equipType: text(row.equipType),
         item: text(row.item),
         serial: text(row.serial),
         qty: text(row.qty) || '1',
@@ -1528,12 +1555,21 @@
     ws2['!autofilter'] = { ref: `A1:X${Math.max(1, siteRows.length + 1)}` };
     XLSX.utils.book_append_sheet(wb, ws2, '臨時台進度');
 
-    const invHeader = ['站台名稱', '項目', '序號', '數量'];
-    const invRows = state.inventory.map((row) => [row.siteName, row.item, row.serial, row.qty || '1']);
+    const invHeader = ['站台名稱', '設備類型', '設備', '序號', '數量'];
+    const invRows = state.inventory.map((row) => [
+      row.siteName, row.equipType, row.item, row.serial, row.qty || '1',
+    ]);
     const ws3 = XLSX.utils.aoa_to_sheet([invHeader, ...invRows]);
-    ws3['!cols'] = [{ wch: 12 }, { wch: 34 }, { wch: 26 }, { wch: 8 }];
-    ws3['!autofilter'] = { ref: `A1:D${Math.max(1, invRows.length + 1)}` };
-    XLSX.utils.book_append_sheet(wb, ws3, '設備序號與數量');
+    ws3['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 34 }, { wch: 26 }, { wch: 8 }];
+    ws3['!autofilter'] = { ref: `A1:E${Math.max(1, invRows.length + 1)}` };
+    XLSX.utils.book_append_sheet(wb, ws3, '設備');
+
+    const ws4 = XLSX.utils.aoa_to_sheet([
+      ['電力', '光纖', '工程', '開台', '進度'],
+      ...MENU_ROWS,
+    ]);
+    ws4['!cols'] = [{ wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, ws4, '選單');
 
     return wb;
   }
@@ -1637,10 +1673,10 @@
         onAir: clamp(get(row, 'onAirProgress')),
       },
       notes: {
-        power: text(get(row, 'powerNote')),
-        fiber: text(get(row, 'fiberNote')),
-        eng: text(get(row, 'engNote')),
-        onAir: text(get(row, 'onAirNote')),
+        powerNote: text(get(row, 'powerNote')),
+        fiberNote: text(get(row, 'fiberNote')),
+        engNote: text(get(row, 'engNote')),
+        onAirNote: text(get(row, 'onAirNote')),
       },
       config4G: text(get(row, 'config_4G')),
       config5G: text(get(row, 'config_5G')),
@@ -1673,15 +1709,20 @@
 
     const invIndex = {};
     invTable.headers.forEach((header, index) => { invIndex[header] = index; });
+    const hasInv = (key) => invIndex[key] != null;
     const getInv = (row, key, fallback) => {
-      const index = invIndex[key] == null ? fallback : invIndex[key];
-      return row[index];
+      if (hasInv(key)) return row[invIndex[key]];
+      return fallback == null ? '' : row[fallback];
     };
+    // 新格式：站台名稱、設備類型、設備、序號、數量
+    // 舊格式：站台名稱、項目、序號、數量
+    const useNewInv = hasInv('設備') || hasInv('設備類型');
     const inventory = invTable.rows.map((row) => ({
       siteName: text(getInv(row, '站台名稱', 0)),
-      item: text(getInv(row, '項目', 1)),
-      serial: text(getInv(row, '序號', 2)),
-      qty: text(getInv(row, '數量', 3)) || '1',
+      equipType: text(getInv(row, '設備類型', null)),
+      item: text(getInv(row, useNewInv ? '設備' : '項目', useNewInv ? 2 : 1)),
+      serial: text(getInv(row, '序號', useNewInv ? 3 : 2)),
+      qty: text(getInv(row, '數量', useNewInv ? 4 : 3)) || '1',
     })).filter((row) => row.siteName && row.item);
 
     return { sites, sectors, inventory };
@@ -1719,7 +1760,7 @@
           fitMap();
           closeDetail();
           setTab('list');
-          toast(`已匯入 ${parsed.sites.length} 站、${parsed.sectors.length} 扇形到資料庫。`);
+          toast(`已匯入 ${parsed.sites.length} 站、${parsed.sectors.length} 扇形、${parsed.inventory.length} 筆設備到資料庫。`);
         } finally {
           if (importBtn) {
             importBtn.disabled = false;
@@ -1745,7 +1786,7 @@
       fitMap();
       closeDetail();
       setTab('list');
-      toast(`已匯入 ${parsed.sites.length} 站、${parsed.sectors.length} 扇形。`);
+      toast(`已匯入 ${parsed.sites.length} 站、${parsed.sectors.length} 扇形、${parsed.inventory.length} 筆設備。`);
     } catch (err) {
       console.error(err);
       toast('匯入失敗：' + (err.message || err), 'error');
@@ -1997,7 +2038,8 @@
         const index = Number(wrapper && wrapper.dataset.index);
         const row = state.editing.inventory[index];
         if (!row) return;
-        if (input.classList.contains('inv-item')) row.item = input.value;
+        if (input.classList.contains('inv-type')) row.equipType = input.value;
+        else if (input.classList.contains('inv-item')) row.item = input.value;
         else if (input.classList.contains('inv-serial')) row.serial = input.value;
         else if (input.classList.contains('inv-qty')) row.qty = input.value;
       });
@@ -2014,7 +2056,7 @@
     if (addInventoryRow) {
       addInventoryRow.addEventListener('click', () => {
         if (!state.editing) return;
-        state.editing.inventory.push({ item: '', serial: '', qty: '1' });
+        state.editing.inventory.push({ equipType: '', item: '', serial: '', qty: '1' });
         renderInventoryEditor();
         const rows = $('inventoryRows').querySelectorAll('.inv-item');
         if (rows.length) rows[rows.length - 1].focus();

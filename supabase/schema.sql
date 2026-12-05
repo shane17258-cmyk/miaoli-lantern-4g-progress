@@ -66,11 +66,15 @@ create table if not exists public.sectors (
 create table if not exists public.inventory (
   id uuid primary key default gen_random_uuid(),
   site_name text not null references public.sites(name) on update cascade on delete cascade,
+  equip_type text not null default '',
   item text not null default '',
   serial text not null default '',
   qty text not null default '1',
   sort_order int not null default 0
 );
+
+-- 既有資料庫補上「設備類型」欄位（可重複執行）
+alter table public.inventory add column if not exists equip_type text not null default '';
 
 create index if not exists inventory_site_name_idx on public.inventory (site_name);
 
@@ -227,10 +231,10 @@ begin
     updated_at = now();
 
   delete from public.inventory where id is not null;
-  insert into public.inventory (site_name, item, serial, qty, sort_order)
-  select x.site_name, x.item, x.serial, x.qty, x.sort_order
+  insert into public.inventory (site_name, equip_type, item, serial, qty, sort_order)
+  select x.site_name, coalesce(x.equip_type, ''), x.item, x.serial, x.qty, x.sort_order
   from jsonb_to_recordset(coalesce(p_inventory, '[]'::jsonb)) as x(
-    site_name text, item text, serial text, qty text, sort_order int
+    site_name text, equip_type text, item text, serial text, qty text, sort_order int
   )
   where x.site_name is not null;
 end;

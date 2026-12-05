@@ -124,6 +124,7 @@
   function inventoryToRow(row, index) {
     return {
       site_name: str(row.siteName),
+      equip_type: str(row.equipType),
       item: str(row.item),
       serial: str(row.serial),
       qty: str(row.qty) || '1',
@@ -241,6 +242,7 @@
       inventory: (inventory.data || []).map((row) => ({
         id: row.id,
         siteName: str(row.site_name),
+        equipType: str(row.equip_type),
         item: str(row.item),
         serial: str(row.serial),
         qty: str(row.qty) || '1',

@@ -63,7 +63,8 @@ def main() -> None:
 
     _, sites = rows(wb["臨時台進度"])
     _, sectors = rows(wb["扇形規劃"])
-    _, inventory = rows(wb["設備序號與數量"])
+    inv_sheet = next((name for name in wb.sheetnames if "設備" in name), None)
+    _, inventory = rows(wb[inv_sheet]) if inv_sheet else ([], [])
 
     lines = [
         "-- 由 tools/xlsx_to_sql.py 自動產生，請勿手改。",
@@ -135,12 +136,13 @@ def main() -> None:
         lines.append("")
 
     if inventory:
-        lines.append("insert into public.inventory (site_name, item, serial, qty, sort_order) values")
+        lines.append("insert into public.inventory (site_name, equip_type, item, serial, qty, sort_order) values")
         inventory_values = []
         for index, row in enumerate(inventory):
             inventory_values.append("(" + ", ".join([
                 sql(text(row.get("站台名稱"))),
-                sql(text(row.get("項目"))),
+                sql(text(row.get("設備類型"))),
+                sql(text(row.get("設備")) or text(row.get("項目"))),
                 sql(text(row.get("序號"))),
                 sql(text(row.get("數量")) or "1"),
                 str(index),
