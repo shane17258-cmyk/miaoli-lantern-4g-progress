@@ -2661,6 +2661,12 @@ p {
   }
 }
 
+@media (max-width: 360px) {
+  .brand-text h1 {
+    font-size: 11.5px;
+  }
+}
+
 /* ============================= PWA standalone ============================= */
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
