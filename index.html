@@ -8,6 +8,14 @@
   <meta name="description" content="苗栗燈會基地台部署監控：地圖、站台進度、扇形涵蓋、現場照片上傳與即時資料庫同步。" />
   <title>苗栗燈會｜基地台部署監控</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1118'/%3E%3Ccircle cx='32' cy='20' r='6' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M22 48a10 10 0 0 1 20 0M17 54a15 15 0 0 1 30 0M32 26v10' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="application-name" content="苗栗燈會監控" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="苗栗燈會監控" />
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="site.css" />
 </head>
@@ -167,6 +175,17 @@
               <button class="btn btn-sm btn-primary" id="accountBtn" type="button">登入</button>
             </div>
 
+            <div class="install-card" id="installCard" hidden>
+              <div class="install-main">
+                <span class="install-orb" aria-hidden="true">📲</span>
+                <div class="install-text">
+                  <b>安裝到手機桌面</b>
+                  <small id="installHint">像 App 一樣全螢幕開啟，離線也能看最近資料。</small>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-primary" id="installPwaBtn" type="button" hidden>安裝</button>
+            </div>
+
             <div class="sync-meta" id="syncMeta"></div>
 
             <div class="sync-actions">
@@ -182,6 +201,7 @@
               <h3>編輯與備份</h3>
               <ol>
                 <li>使用右上角或下方的<b>帳號登入</b>，即可新增、編輯站台、扇形與上傳現場照片。</li>
+                <li>手機可用瀏覽器選單「<b>加入主畫面</b>」安裝成 App，之後可全螢幕開啟。</li>
                 <li>一般使用者可編輯站台、設備、照片與扇形；<b>刪除站台與 Excel 匯入僅限管理員</b>。</li>
                 <li>儲存後資料會直接寫入雲端資料庫，其他裝置重新整理或即時更新即可看到。</li>
                 <li>照片會自動壓縮（長邊 1600px）後上傳，單張上限 20MB。</li>
@@ -369,5 +389,6 @@
   <script src="vendor/supabase/supabase.js"></script>
   <script src="db.js"></script>
   <script src="site.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

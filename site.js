@@ -2340,6 +2340,10 @@
     rebuildCategoryMaps();
     rebuildFilterOptions();
     renderAll();
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    if (requestedTab && ['list', 'dashboard', 'sync'].includes(requestedTab)) {
+      setTab(requestedTab);
+    }
     fitMap();
     setTimeout(() => {
       if (!map) return;

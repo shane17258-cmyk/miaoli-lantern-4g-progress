@@ -2206,6 +2206,60 @@ p {
   color: var(--muted);
 }
 
+.install-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.13), rgba(56, 189, 248, 0.03));
+}
+
+.install-card[hidden] {
+  display: none;
+}
+
+.install-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.install-orb {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.install-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.install-text b {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.install-text small {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+
 .sync-hero.is-locked {
   border-color: rgba(248, 113, 113, 0.34);
   background: linear-gradient(150deg, rgba(248, 113, 113, 0.13), rgba(248, 113, 113, 0.02));
@@ -2602,6 +2656,35 @@ p {
   }
   .info-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================= PWA standalone ============================= */
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .topbar {
+    padding-top: max(11px, env(safe-area-inset-top));
+  }
+  .modal-head {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .modal-foot {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .toast {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (display-mode: standalone) and (max-width: 960px),
+       (display-mode: fullscreen) and (max-width: 960px) {
+  .topbar {
+    height: calc(61px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+  }
+  .workspace {
+    height: calc(100dvh - 61px - env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
 }
 
