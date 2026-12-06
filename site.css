@@ -1692,6 +1692,7 @@ p {
   display: flex;
   flex-direction: column;
   width: min(680px, 100%);
+  max-height: min(90vh, 900px);
   max-height: min(90dvh, 900px);
   border: 1px solid #253650;
   border-radius: 16px;
@@ -2358,12 +2359,15 @@ p {
 
 #loginForm {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
 }
 
 #loginForm .modal-body {
   display: grid;
+  flex: 1;
+  align-content: start;
   gap: 10px;
 }
 
@@ -2593,7 +2597,9 @@ p {
   }
   .workspace {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(220px, 38vh) minmax(0, 1fr);
     grid-template-rows: minmax(220px, 38dvh) minmax(0, 1fr);
+    height: calc(100vh - 61px);
     height: calc(100dvh - 61px);
     gap: 8px;
     padding: 8px;
@@ -2620,9 +2626,20 @@ p {
     gap: 6px;
   }
   .btn {
-    height: 34px;
+    height: 38px;
     padding: 0 10px;
     font-size: 12px;
+  }
+  .btn-sm {
+    height: 36px;
+  }
+  .tab {
+    height: 40px;
+  }
+  .icon-btn,
+  .map-tool {
+    width: 38px;
+    height: 38px;
   }
   .map-legend {
     bottom: 20px;
@@ -2647,6 +2664,14 @@ p {
   }
 }
 
+/* 平板（721–960px）：地圖與側欄並排，讓清單與詳情有完整高度 */
+@media (min-width: 721px) and (max-width: 960px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 720px) {
   .hide-sm {
     display: none !important;
@@ -2655,6 +2680,7 @@ p {
     font-size: 13px;
   }
   .workspace {
+    grid-template-rows: minmax(190px, 34vh) minmax(0, 1fr);
     grid-template-rows: minmax(190px, 34dvh) minmax(0, 1fr);
   }
   .map-legend {
@@ -2680,7 +2706,9 @@ p {
   }
   .modal-card {
     width: 100%;
+    max-height: 100vh;
     max-height: 100dvh;
+    height: 100vh;
     height: 100dvh;
     border-radius: 0;
     border: 0;
@@ -2729,9 +2757,89 @@ p {
   }
 }
 
+/* 窄版：設備清單改為兩列，避免五個欄位被擠成一團 */
+@media (max-width: 560px) {
+  .inventory-head {
+    display: none;
+  }
+  .inv-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px 32px;
+    grid-template-areas:
+      "type type item item"
+      "serial serial qty del";
+    gap: 5px;
+    padding: 6px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+  }
+  .inv-type { grid-area: type; }
+  .inv-item { grid-area: item; }
+  .inv-serial { grid-area: serial; }
+  .inv-qty { grid-area: qty; }
+  .inv-del {
+    grid-area: del;
+    width: 32px;
+    height: 32px;
+    justify-self: end;
+  }
+  .inv-row + .inv-row {
+    margin-top: 8px;
+  }
+}
+
 @media (max-width: 360px) {
   .brand-text h1 {
     font-size: 11.5px;
+  }
+}
+
+/* 橫向手機：改為左右並排，避免下方清單／詳情被壓成薄片。
+   放在 720px 規則之後，才能覆蓋其上下堆疊的設定。 */
+@media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 44vw);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100vh - 61px);
+    height: calc(100dvh - 61px);
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+  .topbar {
+    padding-left: max(11px, env(safe-area-inset-left));
+    padding-right: max(11px, env(safe-area-inset-right));
+  }
+  .map-legend {
+    max-width: 46%;
+    max-height: 62%;
+  }
+}
+
+/* 矮版橫向手機：壓縮工具列，把空間留給站台清單 */
+@media (max-width: 960px) and (max-height: 480px) and (orientation: landscape) {
+  .tabs {
+    padding: 4px;
+    gap: 3px;
+  }
+  .tab {
+    height: 34px;
+  }
+  .list-tools {
+    padding: 6px 8px 5px;
+  }
+  .search-field {
+    height: 34px;
+  }
+  .select-row {
+    margin-top: 5px;
+  }
+  .select-box {
+    height: 32px;
+  }
+  .list-meta {
+    margin-top: 4px;
+  }
+  .install-banner {
+    display: none !important;
   }
 }
 
@@ -2759,6 +2867,7 @@ p {
     padding-top: env(safe-area-inset-top);
   }
   .workspace {
+    height: calc(100vh - 61px - env(safe-area-inset-top));
     height: calc(100dvh - 61px - env(safe-area-inset-top));
     padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
