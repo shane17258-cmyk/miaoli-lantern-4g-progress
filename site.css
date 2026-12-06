@@ -170,11 +170,13 @@ p {
 }
 
 .brand-text h1 {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   line-height: 1.25;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-stats {
@@ -2513,7 +2515,7 @@ p {
     display: none;
   }
   .brand-text h1 {
-    font-size: 17px;
+    font-size: 16px;
   }
 }
 
@@ -2543,7 +2545,7 @@ p {
     height: 24px;
   }
   .brand-text h1 {
-    font-size: 15px;
+    font-size: 14.5px;
   }
   .header-actions {
     margin-left: auto;
@@ -2582,7 +2584,7 @@ p {
     display: none !important;
   }
   .brand-text h1 {
-    font-size: 14px;
+    font-size: 13px;
   }
   .workspace {
     grid-template-rows: minmax(190px, 34dvh) minmax(0, 1fr);
@@ -2639,7 +2641,7 @@ p {
     display: none;
   }
   .brand-text h1 {
-    font-size: 13.5px;
+    font-size: 12.5px;
     letter-spacing: 0;
   }
   .header-actions .btn {
