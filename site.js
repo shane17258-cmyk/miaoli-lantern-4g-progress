@@ -1035,13 +1035,9 @@
     const avgAll = total
       ? Math.round(state.sites.reduce((sum, site) => sum + avgProgress(site), 0) / total)
       : 0;
-    const pending = total - onAir;
-
     kpis.innerHTML = `
       <div class="kpi"><span>站台總數</span><strong>${total}</strong><small>個站台</small></div>
-      <div class="kpi"><span>已開台</span><strong class="c-green">${onAir}</strong><small>開台 100%</small></div>
       <div class="kpi"><span>開台完成率</span><strong class="c-accent">${completionRate(onAir, total)}%</strong><small>${onAir}/${total} 站</small></div>
-      <div class="kpi"><span>待開台</span><strong class="c-gold">${pending}</strong><small>低於 100%</small></div>
     `;
 
     const overall = $('overallProgress');
