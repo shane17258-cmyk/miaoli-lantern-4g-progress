@@ -1386,11 +1386,24 @@ p {
 }
 
 .overall-value {
-  flex: 0 0 36px;
+  flex: 0 0 64px;
   text-align: right;
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.overall-value b {
+  display: block;
+}
+
+.overall-value small {
+  display: block;
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--faint);
 }
 
 .owner-row {

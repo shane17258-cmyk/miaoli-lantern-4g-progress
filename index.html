@@ -82,17 +82,17 @@
 
       <aside class="sidebar">
         <nav class="tabs" role="tablist" aria-label="面板切換">
-          <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="list">
+          <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="dashboard">總覽</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="list">
             站台 <span class="tab-count" id="tabSiteCount">0</span>
           </button>
-          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="dashboard">總覽</button>
           <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sync">
             備份 <span class="tab-dot" id="tabDot" hidden></span>
           </button>
         </nav>
 
         <div class="tab-panels" id="tabPanels">
-          <section class="tab-panel is-active" id="panel-list" role="tabpanel" aria-label="站台清單">
+          <section class="tab-panel" id="panel-list" role="tabpanel" aria-label="站台清單" hidden>
             <div class="list-tools">
               <div class="search-field">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -141,11 +141,11 @@
             <div class="site-list" id="siteList"></div>
           </section>
 
-          <section class="tab-panel" id="panel-dashboard" role="tabpanel" aria-label="進度總覽" hidden>
+          <section class="tab-panel is-active" id="panel-dashboard" role="tabpanel" aria-label="進度總覽">
             <div class="dash-kpis" id="dashKpis"></div>
 
             <div class="dash-card">
-              <div class="dash-head"><h3>整體平均進度</h3><span id="overallCount">—</span></div>
+              <div class="dash-head"><h3>各階段完成率</h3><span id="overallCount">—</span></div>
               <div id="overallProgress"></div>
             </div>
 

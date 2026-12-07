@@ -95,7 +95,7 @@
     search: '',
     activeSiteId: null,
     editing: null,
-    tab: 'list',
+    tab: 'dashboard',
     staleSaved: false,
     saving: false,
     pendingRefresh: false,
@@ -283,6 +283,42 @@
   function avgProgress(site) {
     const p = site.progress || {};
     return Math.round((clamp(p.power) + clamp(p.fiber) + clamp(p.eng) + clamp(p.onAir)) / 4);
+  }
+
+  // 完成率＝該階段 100% 的站數／總站數，無條件捨去到小數 1 位
+  function completionRate(done, total) {
+    if (!total) return '0.0';
+    return (Math.floor((done / total) * 1000) / 10).toFixed(1);
+  }
+
+  function completedCount(sites, key) {
+    return sites.filter((site) => clamp((site.progress || {})[key]) >= 100).length;
+  }
+
+  // 依 Excel「選單」分頁，把進度百分比對應到備註用語
+  function noteForProgress(key, value) {
+    const index = ['power', 'fiber', 'eng', 'onAir'].indexOf(key);
+    if (index < 0) return '';
+    const milestone = Math.floor(clamp(value) / 25) * 25;
+    const row = MENU_ROWS.find((item) => toNum(item[4]) === milestone);
+    return row ? text(row[index]) : '';
+  }
+
+  // 資料庫備註優先；沒有備註時自動顯示百分比對照文字
+  function siteNote(site, p) {
+    const saved = text((site.notes || {})[p.noteKey]);
+    if (saved) return saved;
+    return noteForProgress(p.key, (site.progress || {})[p.key]);
+  }
+
+  function updateNotePlaceholder(key, value) {
+    const p = PROGRESS.find((item) => item.key === key);
+    const input = $('pe-note-' + key);
+    if (!p || !input) return;
+    const autoNote = noteForProgress(key, value);
+    input.placeholder = autoNote
+      ? `自動對照：${autoNote}（可手動覆寫）`
+      : `備註（寫入 ${p.noteKey}）`;
   }
 
   function siteNumber(name) {
@@ -885,7 +921,7 @@
 
     const progressHtml = PROGRESS.map((p) => {
       const value = clamp(site.progress[p.key]);
-      const note = text((site.notes || {})[p.noteKey]) || '—';
+      const note = siteNote(site, p) || '—';
       return `<div class="prog-block">
         <div class="prog-head"><span>${p.label}進度</span><b>${value}%</b></div>
         <div class="prog-track"><div class="prog-fill ${p.cls}" style="width:${value}%"></div></div>
@@ -995,10 +1031,7 @@
     if (!kpis) return;
 
     const total = state.sites.length;
-    const onAir = state.sites.filter((site) => clamp((site.progress || {}).onAir) >= 100).length;
-    const avgOnAir = total
-      ? Math.round(state.sites.reduce((sum, site) => sum + clamp((site.progress || {}).onAir), 0) / total)
-      : 0;
+    const onAir = completedCount(state.sites, 'onAir');
     const avgAll = total
       ? Math.round(state.sites.reduce((sum, site) => sum + avgProgress(site), 0) / total)
       : 0;
@@ -1007,24 +1040,23 @@
     kpis.innerHTML = `
       <div class="kpi"><span>站台總數</span><strong>${total}</strong><small>個站台</small></div>
       <div class="kpi"><span>已開台</span><strong class="c-green">${onAir}</strong><small>開台 100%</small></div>
-      <div class="kpi"><span>平均開台</span><strong class="c-accent">${avgOnAir}%</strong><small>全站平均</small></div>
+      <div class="kpi"><span>開台完成率</span><strong class="c-accent">${completionRate(onAir, total)}%</strong><small>${onAir}/${total} 站</small></div>
       <div class="kpi"><span>待開台</span><strong class="c-gold">${pending}</strong><small>低於 100%</small></div>
     `;
 
     const overall = $('overallProgress');
     if (overall) {
       overall.innerHTML = PROGRESS.map((p) => {
-        const value = total
-          ? Math.round(state.sites.reduce((sum, site) => sum + clamp((site.progress || {})[p.key]), 0) / total)
-          : 0;
+        const done = completedCount(state.sites, p.key);
+        const rate = completionRate(done, total);
         return `<div class="overall-row">
           <span class="overall-label">${p.label}</span>
-          <div class="prog-track"><div class="prog-fill ${p.cls}" style="width:${value}%"></div></div>
-          <span class="overall-value">${value}%</span>
+          <div class="prog-track"><div class="prog-fill ${p.cls}" style="width:${rate}%"></div></div>
+          <span class="overall-value"><b>${rate}%</b><small>${done}/${total} 站</small></span>
         </div>`;
       }).join('');
     }
-    if ($('overallCount')) $('overallCount').textContent = `平均 ${avgAll}% · ${total} 站`;
+    if ($('overallCount')) $('overallCount').textContent = `平均進度 ${avgAll}% · 共 ${total} 站`;
 
     const owners = new Map();
     state.sites.forEach((site) => {
@@ -1202,6 +1234,10 @@
     if (!box) return;
     box.innerHTML = PROGRESS.map((p) => {
       const value = clamp(progress[p.key]);
+      const autoNote = noteForProgress(p.key, value);
+      const placeholder = autoNote
+        ? `自動對照：${autoNote}（可手動覆寫）`
+        : `備註（寫入 ${p.noteKey}）`;
       return `<div class="pe-block">
         <div class="pe-head">
           <label for="pe-${p.key}">${p.label}進度</label>
@@ -1215,7 +1251,7 @@
           min="0" max="100" step="1" value="${value}"
           style="--pe-color:${p.color};--pe-pct:${value}%" />
         <input class="pe-note" id="pe-note-${p.key}" data-note-key="${p.noteKey}" type="text" maxlength="120"
-          list="note-options-${p.key}" value="${esc((notes || {})[p.noteKey])}" placeholder="備註（寫入 ${p.noteKey}）" />
+          list="note-options-${p.key}" value="${esc((notes || {})[p.noteKey])}" placeholder="${esc(placeholder)}" />
         <datalist id="note-options-${p.key}">
           ${(NOTE_OPTIONS[p.key] || []).map((option) => `<option value="${esc(option)}"></option>`).join('')}
         </datalist>
@@ -2111,6 +2147,7 @@
           range.style.setProperty('--pe-pct', value + '%');
           const num = $('pe-num-' + key);
           if (num) num.value = value;
+          updateNotePlaceholder(key, value);
           return;
         }
         const num = event.target.closest('.pe-num');
@@ -2122,6 +2159,7 @@
             linked.value = value;
             linked.style.setProperty('--pe-pct', value + '%');
           }
+          updateNotePlaceholder(num.dataset.key, value);
         }
       });
       progressEditor.addEventListener('change', (event) => {
@@ -2134,6 +2172,7 @@
           linked.value = value;
           linked.style.setProperty('--pe-pct', value + '%');
         }
+        updateNotePlaceholder(num.dataset.key, value);
       });
     }
 
@@ -2341,9 +2380,7 @@
     rebuildFilterOptions();
     renderAll();
     const requestedTab = new URLSearchParams(location.search).get('tab');
-    if (requestedTab && ['list', 'dashboard', 'sync'].includes(requestedTab)) {
-      setTab(requestedTab);
-    }
+    setTab(['list', 'dashboard', 'sync'].includes(requestedTab) ? requestedTab : 'dashboard');
     fitMap();
     setTimeout(() => {
       if (!map) return;
